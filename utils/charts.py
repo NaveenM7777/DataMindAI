@@ -13,7 +13,7 @@ def missing_values_chart(df):
     missing = missing[missing > 0]
 
     if missing.empty:
-        st.success("🎉 No Missing Values Found!")
+        st.success("No Missing Values Found!")
         return
 
     fig, ax = plt.subplots(figsize=(8, 4))
@@ -45,7 +45,7 @@ def histogram_chart(df):
         st.warning("No Numeric Columns Found.")
         return
 
-    st.subheader("📈 Numeric Feature Distributions")
+    st.subheader("Numeric Feature Distributions")
 
     fig = numeric_df.hist(
         figsize=(15, 10),
@@ -71,7 +71,7 @@ def boxplot_chart(df):
         st.warning("No Numeric Columns Found.")
         return
 
-    st.subheader("📦 Outlier Detection (Boxplots)")
+    st.subheader("Outlier Detection (Boxplots)")
 
     selected_column = st.selectbox(
         "Select Numeric Column",
@@ -99,7 +99,7 @@ def correlation_heatmap(df):
         st.warning("Not enough numeric columns.")
         return
 
-    st.subheader("🔥 Correlation Heatmap")
+    st.subheader("Correlation Heatmap")
 
     fig, ax = plt.subplots(figsize=(10,8))
 
@@ -133,7 +133,7 @@ def count_plot(df):
         key="countplot"
     )
 
-    st.subheader("📊 Count Plot")
+    st.subheader("Count Plot")
 
     fig, ax = plt.subplots(figsize=(10,5))
 
@@ -165,7 +165,7 @@ def pie_chart(df):
         key="piechart"
     )
 
-    st.subheader("🥧 Pie Chart")
+    st.subheader("Pie Chart")
 
     counts = df[column].value_counts()
 
@@ -193,7 +193,7 @@ def scatter_plot(df):
     if len(numeric) < 2:
         return
 
-    st.subheader("📈 Scatter Plot")
+    st.subheader("Scatter Plot")
 
     x = st.selectbox(
         "Select X-axis",
@@ -231,7 +231,7 @@ def pair_plot(df):
     if numeric_df.shape[1] < 2:
         return
 
-    st.subheader("📌 Pair Plot")
+    st.subheader("Pair Plot")
 
     if len(numeric_df.columns) > 5:
         numeric_df = numeric_df.iloc[:, :5]
@@ -254,7 +254,7 @@ def kde_plot(df):
     if len(numeric) == 0:
         return
 
-    st.subheader("📈 KDE Distribution")
+    st.subheader("KDE Distribution")
 
     column = st.selectbox(
         "Select Column for KDE",

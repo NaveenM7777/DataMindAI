@@ -9,7 +9,7 @@ from app.rag_llm import ask_with_context
 
 def show_rag_chat():
 
-    st.title("📄 Chat With Your PDF")
+    st.title("Chat With Your PDF")
 
     st.markdown("---")
 
@@ -17,7 +17,7 @@ def show_rag_chat():
     # Upload
     # =====================================================
 
-    st.subheader("📤 Upload PDF")
+    st.subheader("Upload PDF")
 
     uploaded_file = st.file_uploader(
         "Upload a PDF document",
@@ -41,7 +41,7 @@ def show_rag_chat():
 
                     if not full_text or not full_text.strip():
 
-                        st.error("❌ No extractable text found in this PDF. It may be scanned/image-based.")
+                        st.error("No extractable text found in this PDF. It may be scanned/image-based.")
 
                         return
 
@@ -57,7 +57,7 @@ def show_rag_chat():
 
                     if embeddings is None or len(embeddings) == 0:
 
-                        st.error("❌ Failed to create embeddings for this document.")
+                        st.error("Failed to create embeddings for this document.")
 
                         return
 
@@ -77,7 +77,7 @@ def show_rag_chat():
 
                     return
 
-        st.success("✅ PDF Loaded Successfully")
+        st.success("PDF Loaded Successfully")
 
         col1, col2, col3 = st.columns(3)
 
@@ -107,7 +107,7 @@ def show_rag_chat():
 
     st.markdown("---")
 
-    st.subheader("💬 Ask a Question")
+    st.subheader("Ask a Question")
 
     if "rag_chat_history" not in st.session_state:
 
@@ -121,7 +121,7 @@ def show_rag_chat():
 
             if turn["role"] == "assistant" and "sources" in turn:
 
-                with st.expander("📚 Sources Used"):
+                with st.expander("Sources Used"):
 
                     for src in turn["sources"]:
 
@@ -170,7 +170,7 @@ def show_rag_chat():
 
                 if retrieved_chunks:
 
-                    with st.expander("📚 Sources Used"):
+                    with st.expander("Sources Used"):
 
                         for src in retrieved_chunks:
 
@@ -188,7 +188,7 @@ def show_rag_chat():
 
     st.markdown("---")
 
-    if st.button("🗑️ Clear PDF & Chat"):
+    if st.button("Clear PDF & Chat"):
 
         for key in ["rag_file_id", "rag_vectorstore", "rag_metadata", "rag_chunk_count", "rag_chat_history"]:
 

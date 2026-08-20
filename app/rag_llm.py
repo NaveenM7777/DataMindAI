@@ -6,7 +6,7 @@ load_dotenv()
 
 _API_KEY = os.getenv("GROQ_API_KEY")
 
-_MODEL_NAME = "llama-3.3-70b-versatile"
+_MODEL_NAME = "openai/gpt-oss-120b"
 
 _client = None
 

@@ -21,7 +21,7 @@ def download_model(model):
 
     st.download_button(
 
-        label="💾 Download Best Model (.pkl)",
+        label="Download Best Model (.pkl)",
 
         data=buffer,
 
@@ -50,7 +50,7 @@ def download_predictions(prediction):
 
     st.download_button(
 
-        label="📄 Download Predictions",
+        label="Download Predictions",
 
         data=csv,
 
@@ -73,7 +73,7 @@ def download_results(result_df):
 
     st.download_button(
 
-        label="📊 Download Model Comparison",
+        label="Download Model Comparison",
 
         data=csv,
 

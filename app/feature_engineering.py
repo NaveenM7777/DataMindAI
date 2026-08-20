@@ -14,7 +14,7 @@ def _log_action(message):
 
 def show_feature_engineering(df):
 
-    st.title("🛠️ Feature Engineering")
+    st.title("Feature Engineering")
 
     st.markdown("---")
 
@@ -90,7 +90,7 @@ def show_feature_engineering(df):
 
                 _log_action(f"✓ Created **{new_col_name}** ({creation_type}: {col1}, {col2})")
 
-                st.success(f"✅ Column '{new_col_name}' created.")
+                st.success(f"Column '{new_col_name}' created.")
 
                 st.rerun()
 
@@ -136,7 +136,7 @@ def show_feature_engineering(df):
 
                 _log_action(f"✓ Created **{new_col_name}** ({creation_type} of {col})")
 
-                st.success(f"✅ Column '{new_col_name}' created.")
+                st.success(f"Column '{new_col_name}' created.")
 
                 st.rerun()
 
@@ -149,7 +149,7 @@ def show_feature_engineering(df):
     # =====================================================
 
     st.markdown("---")
-    st.header("🎯 Feature Selection")
+    st.header("Feature Selection")
 
     selection_type = st.radio(
 
@@ -185,7 +185,7 @@ def show_feature_engineering(df):
 
                 _log_action(f"✓ Removed columns: {', '.join(cols_to_remove)}")
 
-                st.success(f"✅ Removed {len(cols_to_remove)} column(s).")
+                st.success(f"Removed {len(cols_to_remove)} column(s).")
 
                 st.rerun()
 
@@ -214,7 +214,7 @@ def show_feature_engineering(df):
 
                 _log_action(f"✓ Kept {len(cols_to_keep)} columns, dropped: {', '.join(dropped) if dropped else 'none'}")
 
-                st.success("✅ Column selection applied.")
+                st.success("Column selection applied.")
 
                 st.rerun()
 
@@ -260,7 +260,7 @@ def show_feature_engineering(df):
 
                     _log_action(f"✓ Correlation Filter removed: {', '.join(to_drop)} (threshold={threshold})")
 
-                    st.success(f"✅ Removed {len(to_drop)} highly correlated column(s): {', '.join(to_drop)}")
+                    st.success(f"Removed {len(to_drop)} highly correlated column(s): {', '.join(to_drop)}")
 
                     st.rerun()
 
@@ -312,7 +312,7 @@ def show_feature_engineering(df):
 
                         _log_action(f"✓ Variance Threshold removed: {', '.join(low_variance_cols)} (threshold={var_threshold})")
 
-                        st.success(f"✅ Removed {len(low_variance_cols)} low-variance column(s).")
+                        st.success(f"Removed {len(low_variance_cols)} low-variance column(s).")
 
                         st.rerun()
 
@@ -329,7 +329,7 @@ def show_feature_engineering(df):
     # =====================================================
 
     st.markdown("---")
-    st.header("📦 Outlier Handling")
+    st.header("Outlier Handling")
 
     numeric_cols_current = working_df.select_dtypes(include=[np.number]).columns.tolist()
 
@@ -391,7 +391,7 @@ def show_feature_engineering(df):
 
                     st.session_state["fe_df"] = working_df
 
-                    st.success(f"✅ {action}d {outlier_count} outlier(s) in '{outlier_col}'.")
+                    st.success(f"{action}d {outlier_count} outlier(s) in '{outlier_col}'.")
 
                     st.rerun()
 
@@ -404,7 +404,7 @@ def show_feature_engineering(df):
     # =====================================================
 
     st.markdown("---")
-    st.header("📅 Date Feature Engineering")
+    st.header("Date Feature Engineering")
 
     # Auto-detect columns that look like dates
     candidate_date_cols = []
@@ -477,7 +477,7 @@ def show_feature_engineering(df):
 
                 _log_action(f"✓ Generated date features from '{date_col}': {', '.join(generated)}")
 
-                st.success(f"✅ Generated {len(generated)} date feature(s) from '{date_col}'.")
+                st.success(f"Generated {len(generated)} date feature(s) from '{date_col}'.")
 
                 st.rerun()
 
@@ -490,7 +490,7 @@ def show_feature_engineering(df):
     # =====================================================
 
     st.markdown("---")
-    st.header("📜 Feature Engineering History")
+    st.header("Feature Engineering History")
 
     history = st.session_state.get("fe_history", [])
 
@@ -504,12 +504,12 @@ def show_feature_engineering(df):
 
             st.markdown(entry)
 
-        if st.button("🔄 Reset All Feature Engineering", key="fe_reset"):
+        if st.button("Reset All Feature Engineering", key="fe_reset"):
 
             st.session_state["fe_df"] = df.copy()
             st.session_state["fe_history"] = []
 
-            st.success("✅ Feature engineering reset to original preprocessed data.")
+            st.success("Feature engineering reset to original preprocessed data.")
 
             st.rerun()
 
@@ -518,7 +518,7 @@ def show_feature_engineering(df):
     # =====================================================
 
     st.markdown("---")
-    st.header("👁️ Preview Engineered Dataset")
+    st.header("Preview Engineered Dataset")
 
     st.dataframe(working_df.head(20), use_container_width=True)
 

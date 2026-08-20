@@ -16,7 +16,7 @@ from utils.charts import (
 
 def show_visualization(df):
 
-    st.title("📊 Exploratory Data Analysis")
+    st.title("Exploratory Data Analysis")
 
     st.markdown("---")
 

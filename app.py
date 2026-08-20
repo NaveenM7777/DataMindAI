@@ -143,16 +143,3 @@ if df is not None:
 
 
 st.markdown("---")
-
-st.markdown(
-    """
-    <div style="text-align:center; color:gray; padding:20px;">
-        Built by <b>Naveen Mahasamudram</b><br>
-        DataMind AI © 2026
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-
-
-st.markdown("---")

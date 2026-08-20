@@ -5,7 +5,7 @@ import pandas as pd
 def show_column_info(df):
 
     st.markdown("---")
-    st.subheader("📋 Column Information")
+    st.subheader("Column Information")
 
     column_info = pd.DataFrame({
         "Column": df.columns,

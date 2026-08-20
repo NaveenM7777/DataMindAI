@@ -91,7 +91,7 @@ def get_models(problem_type, training_mode):
 
     if problem_type == "Classification":
 
-        if training_mode == "⚡ Quick Train":
+        if training_mode == "Quick Train":
 
             models = {
 
@@ -168,7 +168,7 @@ def get_models(problem_type, training_mode):
 
     else:
 
-        if training_mode == "⚡ Quick Train":
+        if training_mode == "Quick Train":
 
             models = {
 

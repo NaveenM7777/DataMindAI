@@ -28,7 +28,7 @@ from app.hyperparameter_tuning import (
 
 def show_ml(df):
 
-    st.title("🤖 Machine Learning")
+    st.title("Machine Learning")
 
     st.markdown("---")
 
@@ -36,7 +36,7 @@ def show_ml(df):
     # Target Selection
     # =====================================================
 
-    st.subheader("🎯 Target Column")
+    st.subheader("Target Column")
 
     target = st.selectbox(
         "Select Target Column",
@@ -49,7 +49,7 @@ def show_ml(df):
 
     st.markdown("---")
 
-    st.subheader("📌 Feature Selection")
+    st.subheader("Feature Selection")
 
     features = st.multiselect(
         "Select Feature Columns",
@@ -82,7 +82,7 @@ def show_ml(df):
 
     st.markdown("---")
 
-    st.subheader("🛡️ Automatic Data Safety Check")
+    st.subheader("Automatic Data Safety Check")
 
     feature_df = df[features].copy()
 
@@ -133,16 +133,16 @@ def show_ml(df):
 
                 feature_df[col] = feature_df[col].fillna(fill_val)
 
-        st.success("✅ Missing values handled automatically.")
+        st.success("Missing values handled automatically.")
 
     else:
 
-        st.success("✅ No missing values found in selected features.")
+        st.success("No missing values found in selected features.")
 
     if len(categorical_cols) > 0:
 
         st.info(
-            f"🔤 Encoding {len(categorical_cols)} categorical column(s) "
+            f"Encoding {len(categorical_cols)} categorical column(s) "
             f"using One-Hot Encoding: {', '.join(categorical_cols)}"
         )
 
@@ -158,7 +158,7 @@ def show_ml(df):
 
         X = X.fillna(X.median(numeric_only=True))
 
-    with st.expander("🔍 View Processed Feature Data Info"):
+    with st.expander("View Processed Feature Data Info"):
 
         st.write("X Shape:", X.shape)
         st.write("NaN Values Remaining:", X.isnull().sum().sum())
@@ -173,7 +173,7 @@ def show_ml(df):
 
     st.markdown("---")
 
-    st.subheader("🧠 Problem Detection")
+    st.subheader("Problem Detection")
 
     if y.dtype == "object" or str(y.dtype) == "category" or y.dtype == "bool":
 
@@ -225,11 +225,11 @@ def show_ml(df):
 
     st.markdown("---")
 
-    st.subheader("⚡ Training Mode")
+    st.subheader("Training Mode")
 
     training_mode = st.radio(
         "Choose Training Mode",
-        ["⚡ Quick Train", "🚀 Full AutoML"]
+        ["Quick Train", "Full AutoML"]
     )
 
     # =====================================================
@@ -250,7 +250,7 @@ def show_ml(df):
 
     st.markdown("---")
 
-    if st.button("🚀 Train Models"):
+    if st.button("Train Models"):
 
         if len(X) < 5:
 
@@ -286,7 +286,7 @@ def show_ml(df):
                 st.error(f"❌ Training failed: {e}")
                 return
 
-        st.success("✅ Training Completed")
+        st.success("Training Completed")
 
         st.session_state["ml_result_df"]      = result_df
         st.session_state["ml_best_model_name"] = best_model
@@ -322,7 +322,7 @@ def show_ml(df):
 
         st.markdown("---")
 
-        st.subheader("🏆 Model Comparison")
+        st.subheader("Model Comparison")
 
         st.dataframe(result_df, use_container_width=True)
 
@@ -357,7 +357,7 @@ def show_ml(df):
 
         st.markdown("---")
 
-        st.subheader("📊 Model Evaluation")
+        st.subheader("Model Evaluation")
 
         if problem_type == "Classification":
 
@@ -389,7 +389,7 @@ def show_ml(df):
 
         st.markdown("---")
 
-        st.subheader("🎯 Hyperparameter Tuning")
+        st.subheader("Hyperparameter Tuning")
 
         st.caption(
             "Fine-tune a specific model's hyperparameters using Grid Search or "
@@ -432,14 +432,14 @@ def show_ml(df):
 
             if selected_tune_models:
 
-                with st.expander("🔍 View Parameter Grid(s) Being Searched"):
+                with st.expander("View Parameter Grid(s) Being Searched"):
 
                     for m in selected_tune_models:
 
                         st.markdown(f"**{m}**")
                         st.json(PARAM_GRIDS.get(m, {}))
 
-            if st.button("🚀 Run Hyperparameter Tuning"):
+            if st.button("Run Hyperparameter Tuning"):
 
                 if not selected_tune_models:
 
@@ -451,11 +451,11 @@ def show_ml(df):
 
                     for model_name in selected_tune_models:
 
-                        fresh_models = get_models(problem_type, "🚀 Full AutoML")
+                        fresh_models = get_models(problem_type, "Full AutoML")
 
                         if model_name not in fresh_models:
 
-                            fresh_models = get_models(problem_type, "⚡ Quick Train")
+                            fresh_models = get_models(problem_type, "Quick Train")
 
                         base_model = fresh_models.get(model_name)
 
@@ -509,11 +509,11 @@ def show_ml(df):
 
                 if valid_results:
 
-                    st.success("✅ Tuning Completed")
+                    st.success("Tuning Completed")
 
                     score_label = list(valid_results.values())[0]["score_label"]
 
-                    st.markdown("#### 📊 Model Comparison — Before vs After Tuning")
+                    st.markdown(" Model Comparison — Before vs After Tuning")
 
                     comparison_rows = []
 
@@ -535,11 +535,11 @@ def show_ml(df):
 
                     best_tuned_name = comparison_df.iloc[0]["Model"]
 
-                    st.info(f"🏆 Best model after tuning: **{best_tuned_name}**")
+                    st.info(f"Best model after tuning: **{best_tuned_name}**")
 
                     for m, r in valid_results.items():
 
-                        with st.expander(f"🔍 Details — {m}"):
+                        with st.expander(f" Details — {m}"):
 
                             best_params_df = pd.DataFrame(
                                 list(r["best_params"].items()),
@@ -551,7 +551,7 @@ def show_ml(df):
                             if r["improvement"] > 0:
 
                                 st.success(
-                                    f"🎉 Improved {score_label} by {r['improvement']:.4f} "
+                                    f" Improved {score_label} by {r['improvement']:.4f} "
                                     f"({r['improvement']*100:.2f}%)."
                                 )
 

@@ -5,10 +5,10 @@ from app.agent_tools import TOOL_REGISTRY
 
 
 _TOOL_LABELS = {
-    "ai_chat": "💬 AI Chat",
-    "rag": "📄 RAG (PDF)",
-    "ml_quick": "🤖 Machine Learning",
-    "eda_summary": "📊 EDA",
+    "ai_chat": "AI Chat",
+    "rag": "RAG (PDF)",
+    "ml_quick": "Machine Learning",
+    "eda_summary": "EDA",
     "preprocessing_summary": "🧹 Preprocessing"
 }
 
@@ -22,7 +22,7 @@ def _format_tool_labels(tool_names):
 
 def show_agent_chat(df):
 
-    st.title("🤖 AI Agent")
+    st.title("AI Agent")
 
     st.markdown("---")
 
@@ -33,7 +33,7 @@ def show_agent_chat(df):
         "remembers recent conversation context for follow-up questions."
     )
 
-    with st.expander("🧰 Available Tools"):
+    with st.expander("Available Tools"):
 
         for tool_name, tool_info in TOOL_REGISTRY.items():
 
@@ -57,11 +57,11 @@ def show_agent_chat(df):
 
                 label = _format_tool_labels(turn["tools_used"])
 
-                st.caption(f"🔧 Tool(s) used: {label}")
+                st.caption(f"Tool(s) used: {label}")
 
     if st.session_state.get("agent_awaiting_target"):
 
-        st.warning("🎯 I need to know which column to predict before training.")
+        st.warning("I need to know which column to predict before training.")
 
         available_columns = st.session_state["agent_available_columns"]
 
@@ -71,7 +71,7 @@ def show_agent_chat(df):
             key="agent_target_select"
         )
 
-        if st.button("✅ Confirm Target and Train"):
+        if st.button("Confirm Target and Train"):
 
             pending_question = st.session_state["agent_pending_question"]
 
@@ -90,7 +90,7 @@ def show_agent_chat(df):
 
                 label = _format_tool_labels(response["tools_used"])
 
-                st.caption(f"🔧 Tool(s) used: {label}")
+                st.caption(f"Tool(s) used: {label}")
 
             st.session_state["agent_history"].append({
                 "role": "assistant",
@@ -138,7 +138,7 @@ def show_agent_chat(df):
                 st.session_state["agent_pending_question"] = user_request
                 st.session_state["agent_available_columns"] = response["available_columns"]
 
-                st.info("🎯 Please select the target column below to continue.")
+                st.info("Please select the target column below to continue.")
 
                 st.rerun()
 
@@ -150,11 +150,11 @@ def show_agent_chat(df):
 
                     label = _format_tool_labels(response["tools_used"])
 
-                    st.caption(f"🔧 Tool(s) used: {label}")
+                    st.caption(f"Tool(s) used: {label}")
 
                     if len(response["tools_used"]) > 1 and "raw_tool_results" in response:
 
-                        with st.expander("🔍 See individual tool outputs"):
+                        with st.expander("See individual tool outputs"):
 
                             for r in response["raw_tool_results"]:
 
@@ -174,7 +174,7 @@ def show_agent_chat(df):
 
     st.markdown("---")
 
-    if st.button("🗑️ Clear Agent Chat"):
+    if st.button("Clear Agent Chat"):
 
         st.session_state["agent_history"] = []
         st.session_state["agent_awaiting_target"] = False

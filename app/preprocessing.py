@@ -22,7 +22,7 @@ def show_preprocessing(df):
     # Dataset Health
     # ======================================================
 
-    st.subheader("📊 Dataset Health")
+    st.subheader("Dataset Health")
 
     col1, col2, col3 = st.columns(3)
 
@@ -47,7 +47,7 @@ def show_preprocessing(df):
     # Missing Value Handling
     # ======================================================
 
-    st.subheader("🩹 Missing Value Handling")
+    st.subheader("Missing Value Handling")
 
     missing = processed_df.isnull().sum()
 
@@ -55,7 +55,7 @@ def show_preprocessing(df):
 
     if missing.empty:
 
-        st.success("🎉 No Missing Values Found!")
+        st.success("No Missing Values Found!")
 
     else:
 
@@ -140,7 +140,7 @@ def show_preprocessing(df):
 
                     )
 
-            st.success("✅ Missing Value Handling Completed")
+            st.success("Missing Value Handling Completed")
 
             st.dataframe(
                 processed_df.head(),
@@ -156,7 +156,7 @@ def show_preprocessing(df):
 
     st.markdown("---")
 
-    st.subheader("🗑️ Duplicate Removal")
+    st.subheader("Duplicate Removal")
 
     duplicate_count = processed_df.duplicated().sum()
 
@@ -166,7 +166,7 @@ def show_preprocessing(df):
 
         processed_df = processed_df.drop_duplicates()
 
-        st.success("✅ Duplicate Rows Removed")
+        st.success("Duplicate Rows Removed")
 
         st.write(
             "Remaining Rows :",
@@ -179,7 +179,7 @@ def show_preprocessing(df):
 
     st.markdown("---")
 
-    st.subheader("🔄 Data Type Conversion")
+    st.subheader("Data Type Conversion")
 
     selected_column = st.selectbox(
 
@@ -231,7 +231,7 @@ def show_preprocessing(df):
                     selected_column
                 ].astype(str)
 
-            st.success("✅ Data Type Converted Successfully")
+            st.success("Data Type Converted Successfully")
 
         except Exception as e:
 
@@ -243,7 +243,7 @@ def show_preprocessing(df):
 
     st.markdown("---")
 
-    st.subheader("🏷️ Encoding")
+    st.subheader("Encoding")
 
     categorical_columns = processed_df.select_dtypes(
         include="object"
@@ -301,7 +301,7 @@ def show_preprocessing(df):
 
                 )
 
-            st.success("✅ Encoding Applied Successfully")
+            st.success("Encoding Applied Successfully")
 
             st.dataframe(
 
@@ -324,7 +324,7 @@ def show_preprocessing(df):
 
     st.markdown("---")
 
-    st.subheader("📏 Feature Scaling")
+    st.subheader("Feature Scaling")
 
     numeric_columns = processed_df.select_dtypes(
         include="number"
@@ -379,7 +379,7 @@ def show_preprocessing(df):
 
             )
 
-            st.success("✅ Scaling Applied Successfully")
+            st.success("Scaling Applied Successfully")
 
             st.dataframe(
 
@@ -399,7 +399,7 @@ def show_preprocessing(df):
 
     st.markdown("---")
 
-    st.subheader("👀 Processed Dataset Preview")
+    st.subheader("Processed Dataset Preview")
 
     st.dataframe(
 
@@ -423,7 +423,7 @@ def show_preprocessing(df):
 
     st.markdown("---")
 
-    st.subheader("📥 Download Processed Dataset")
+    st.subheader("Download Processed Dataset")
 
     csv = processed_df.to_csv(
 
@@ -433,7 +433,7 @@ def show_preprocessing(df):
 
     st.download_button(
 
-        label="⬇️ Download Clean Dataset",
+        label="Download Clean Dataset",
 
         data=csv,
 

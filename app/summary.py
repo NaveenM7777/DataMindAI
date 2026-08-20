@@ -3,7 +3,7 @@ import streamlit as st
 
 def show_summary(df):
     st.markdown("---")
-    st.subheader("📊 Dataset Summary")
+    st.subheader("Dataset Summary")
 
     col1, col2, col3 = st.columns(3)
 

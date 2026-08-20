@@ -163,7 +163,6 @@ If a question mixes both (e.g. "explain R2 score and what mine means"), first
 explain the general concept, then apply it to the actual dataset context below.
 
 You can also generate Python code (pandas, matplotlib, seaborn, sklearn) when asked.
-
 Keep answers concise, practical, and easy to understand. When asked to write
 code, provide clean, runnable Python code in a code block.
 

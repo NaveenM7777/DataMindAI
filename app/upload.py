@@ -5,7 +5,7 @@ import pandas as pd
 def upload_dataset():
 
     uploaded_file = st.file_uploader(
-        "📂 Upload CSV or Excel File",
+        "Upload CSV or Excel File",
         type=["csv", "xlsx", "xls"]
     )
 
@@ -46,7 +46,7 @@ def upload_dataset():
                 except Exception:
                     pass
 
-        st.success("✅ Dataset Uploaded Successfully!")
+        st.success("Dataset Uploaded Successfully!")
 
         return df
 

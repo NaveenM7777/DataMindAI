@@ -14,7 +14,7 @@ import seaborn as sns
 
 def show_confusion_matrix(model, X_test, y_test):
 
-    st.subheader("🧩 Confusion Matrix")
+    st.subheader("Confusion Matrix")
 
     try:
 
@@ -44,7 +44,7 @@ def show_confusion_matrix(model, X_test, y_test):
 
 def show_roc_curve(model, X_test, y_test):
 
-    st.subheader("📈 ROC Curve")
+    st.subheader("ROC Curve")
 
     if len(set(y_test)) != 2:
         st.info("ROC Curve is available only for Binary Classification.")
@@ -90,7 +90,7 @@ def show_roc_curve(model, X_test, y_test):
 
 def show_classification_report_cards(y_test, prediction):
 
-    st.subheader("📋 Classification Report")
+    st.subheader("Classification Report")
 
     try:
 
@@ -135,7 +135,7 @@ def show_classification_report_cards(y_test, prediction):
 
 def show_feature_importance(model, X_train, top_n=10):
 
-    st.subheader("🌳 Feature Importance")
+    st.subheader("Feature Importance")
 
     feature_names = X_train.columns
 
@@ -150,7 +150,7 @@ def show_feature_importance(model, X_train, top_n=10):
                 importance = importance[0]
 
         else:
-            st.info(f"⚠️ {type(model).__name__} does not provide Feature Importance.")
+            st.info(f"{type(model).__name__} does not provide Feature Importance.")
             return
 
         importance_df = (
@@ -185,7 +185,7 @@ def show_feature_importance(model, X_train, top_n=10):
 
 def show_actual_vs_predicted(y_test, prediction):
 
-    st.subheader("🎯 Actual vs Predicted")
+    st.subheader("Actual vs Predicted")
 
     try:
 
@@ -215,7 +215,7 @@ def show_actual_vs_predicted(y_test, prediction):
 
 def show_residual_plot(y_test, prediction):
 
-    st.subheader("📉 Residual Plot")
+    st.subheader("Residual Plot")
 
     try:
 
@@ -243,7 +243,7 @@ def show_residual_plot(y_test, prediction):
 
 def show_regression_metrics_cards(y_test, prediction):
 
-    st.subheader("📐 Regression Metrics")
+    st.subheader("Regression Metrics")
 
     try:
 
@@ -272,7 +272,7 @@ def show_regression_metrics_cards(y_test, prediction):
 
 def show_best_model_summary(best_model_name, result_df, problem_type):
 
-    st.subheader("🏆 Best Model Summary")
+    st.subheader("Best Model Summary")
 
     try:
 
@@ -305,12 +305,12 @@ def show_model_dashboard(result_df, problem_type):
 
     st.markdown("---")
 
-    st.subheader("📊 Model Performance Dashboard")
+    st.subheader("Model Performance Dashboard")
 
     score_col = "Accuracy" if problem_type == "Classification" else "R2 Score"
 
     # ---- Score Comparison ----
-    st.write("### 📈 Model Score Comparison")
+    st.write("Model Score Comparison")
 
     fig, ax = plt.subplots(figsize=(8, 4), dpi=72)
 
@@ -324,7 +324,7 @@ def show_model_dashboard(result_df, problem_type):
     plt.close(fig)
 
     # ---- Training Time ----
-    st.write("### ⏱ Training Time Comparison")
+    st.write("Training Time Comparison")
 
     fig, ax = plt.subplots(figsize=(8, 4), dpi=72)
 
@@ -338,7 +338,7 @@ def show_model_dashboard(result_df, problem_type):
     plt.close(fig)
 
     # ---- Top 5 Models ----
-    st.write("### 🏆 Top 5 Models")
+    st.write("Top 5 Models")
 
     top5 = result_df.head(5)
 

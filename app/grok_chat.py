@@ -6,7 +6,7 @@ from app.grok_client import send_message
 
 def show_grok_chat(df):
 
-    st.title("💬 AI Assistent Chat")
+    st.title("AI Assistent Chat")
 
     st.markdown("---")
 
@@ -30,7 +30,7 @@ def show_grok_chat(df):
 
     # ---- Suggested starter questions ----
 
-    st.markdown("##### 💡 Try asking:")
+    st.markdown("#####  Try asking:")
 
     col1, col2, col3 = st.columns(3)
 
@@ -100,7 +100,7 @@ def show_grok_chat(df):
 
     st.markdown("---")
 
-    if st.button("🗑️ Clear Chat History"):
+    if st.button("Clear Chat History"):
 
         st.session_state["chat_history"] = []
 
