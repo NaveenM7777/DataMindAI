@@ -17,3 +17,8 @@ faiss-cpu==1.13.2
 sentence-transformers==3.0.1
 pymupdf
 streamlit-option-menu
+langchain-groq
+langgraph
+langchain-core
+langchain-groq
+langgraph-checkpoint-sqlite

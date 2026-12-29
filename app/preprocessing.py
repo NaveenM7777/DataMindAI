@@ -1,6 +1,12 @@
 import streamlit as st
 import pandas as pd
 
+from app.data_flow import (
+    start_preprocessing,
+    commit_preprocessing,
+    reset_preprocessing,
+)
+
 
 # ==========================================================
 # Data Preprocessing
@@ -12,9 +18,17 @@ def show_preprocessing(df):
     # Working Copy
     # ======================================================
 
-    processed_df = df.copy()
+    # Working copy is kept in session_state, so every operation builds on
+    # the previous one (before, each click started again from the raw data).
+    processed_df = start_preprocessing(st.session_state, df)
 
     st.title("🧹 Data Preprocessing")
+
+    if st.button("Reset all preprocessing", key="pp_reset"):
+
+        reset_preprocessing(st.session_state)
+
+        st.rerun()
 
     st.markdown("---")
 
@@ -446,5 +460,7 @@ def show_preprocessing(df):
     # ======================================================
     # Return Processed DataFrame
     # ======================================================
+
+    commit_preprocessing(st.session_state, processed_df)
 
     return processed_df

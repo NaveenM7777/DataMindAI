@@ -28,3 +28,16 @@ uploads/
 
 # Logs
 *.log
+
+# ML / test artifacts
+catboost_info/
+.pytest_cache/
+*.pkl
+
+# Logs and test cache
+logs/
+.pytest_cache/
+
+# Saved models and agent memory
+saved_models/
+*.db

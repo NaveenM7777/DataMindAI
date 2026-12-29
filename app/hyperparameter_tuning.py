@@ -132,6 +132,13 @@ def tune_hyperparameters(
 
     scoring = "accuracy" if problem_type == "Classification" else "r2"
 
+    # A wrapped model (e.g. XGBoost with text labels) keeps its real
+    # parameters inside `estimator`, so the grid names need a prefix.
+    wrapped = hasattr(model, "estimator") and not hasattr(model, "get_booster")
+
+    if wrapped:
+        param_grid = {f"estimator__{k}": v for k, v in param_grid.items()}
+
     # ---- BEFORE: score with current model ----
     if problem_type == "Classification":
         from sklearn.metrics import accuracy_score
@@ -183,7 +190,7 @@ def tune_hyperparameters(
         "before_score":  round(before_score, 4),
         "after_score":   round(after_score, 4),
         "improvement":   round(improvement, 4),
-        "best_params":   search.best_params_,
+        "best_params":   {k.replace("estimator__", ""): v for k, v in search.best_params_.items()},
         "tuned_model":   tuned_model,
         "tuning_time":   tuning_time,
         "score_label":   "Accuracy" if problem_type == "Classification" else "R2 Score"

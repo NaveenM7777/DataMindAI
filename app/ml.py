@@ -5,6 +5,9 @@ import pickle
 from sklearn.model_selection import train_test_split
 
 from app.model_trainer import train_all_models, get_models
+from app.prediction_utils import build_prediction_meta
+from app.ml_pipeline import detect_problem_type, prepare_features, prepare_target
+from app.leakage import find_id_like_columns, single_feature_scan, perfect_score_warning
 
 from app.model_visualization import (
     show_confusion_matrix,
@@ -51,11 +54,25 @@ def show_ml(df):
 
     st.subheader("Feature Selection")
 
+    # ID-like columns (Customer ID, Order ID ...) leak the answer when the
+    # file is sorted by the target, so they are left out by default.
+    id_like = find_id_like_columns(df, target)
+    id_names = [name for name, _ in id_like]
+
     features = st.multiselect(
         "Select Feature Columns",
         [col for col in df.columns if col != target],
-        default=[col for col in df.columns if col != target]
+        default=[col for col in df.columns if col != target and col not in id_names]
     )
+
+    if id_like:
+
+        st.info(
+            "Left out by default because they look like row identifiers: "
+            + ", ".join(f"**{name}** ({reason})" for name, reason in id_like)
+            + ". ID columns carry no real meaning for prediction and can make "
+            "the score look perfect when it is not."
+        )
 
     if len(features) == 0:
 
@@ -84,12 +101,13 @@ def show_ml(df):
 
     st.subheader("Automatic Data Safety Check")
 
-    feature_df = df[features].copy()
+    prepared = prepare_features(df, features)
 
-    # ---- Drop DateTime columns — cannot be converted to float ----
-    datetime_cols = feature_df.select_dtypes(
-        include=["datetime", "datetimetz", "datetime64", "datetime64[ns]"]
-    ).columns.tolist()
+    feature_df       = prepared["feature_df"]
+    X                = prepared["X"]
+    categorical_cols = prepared["categorical_cols"]
+
+    datetime_cols = prepared["dropped_datetime_cols"]
 
     if len(datetime_cols) > 0:
 
@@ -98,40 +116,12 @@ def show_ml(df):
             f"not supported for ML: {', '.join(datetime_cols)}"
         )
 
-        feature_df = feature_df.drop(columns=datetime_cols)
-
-    numeric_cols = feature_df.select_dtypes(
-        include=["int64", "float64", "int32", "float32"]
-    ).columns.tolist()
-
-    categorical_cols = feature_df.select_dtypes(
-        include=["object", "category", "bool"]
-    ).columns.tolist()
-
-    total_missing = feature_df.isnull().sum().sum()
-
-    if total_missing > 0:
+    if prepared["missing_filled"] > 0:
 
         st.warning(
-            f"⚠️ Found {total_missing} missing values across feature columns. "
+            f"⚠️ Found {prepared['missing_filled']} missing values across feature columns. "
             f"Auto-filling: numeric columns with median, categorical columns with mode."
         )
-
-        for col in numeric_cols:
-
-            if feature_df[col].isnull().sum() > 0:
-
-                feature_df[col] = feature_df[col].fillna(feature_df[col].median())
-
-        for col in categorical_cols:
-
-            if feature_df[col].isnull().sum() > 0:
-
-                mode_series = feature_df[col].mode()
-
-                fill_val = mode_series[0] if len(mode_series) > 0 else "Unknown"
-
-                feature_df[col] = feature_df[col].fillna(fill_val)
 
         st.success("Missing values handled automatically.")
 
@@ -147,23 +137,15 @@ def show_ml(df):
         )
 
     # =====================================================
-    # Encode + Convert to numeric
+    # Processed feature info
     # =====================================================
-
-    X = pd.get_dummies(feature_df, drop_first=True).astype(float)
-
-    X = X.replace([float("inf"), float("-inf")], pd.NA)
-
-    if X.isnull().sum().sum() > 0:
-
-        X = X.fillna(X.median(numeric_only=True))
 
     with st.expander("View Processed Feature Data Info"):
 
         st.write("X Shape:", X.shape)
         st.write("NaN Values Remaining:", X.isnull().sum().sum())
         st.write("Infinite Values:", (X == float("inf")).sum().sum())
-        st.write(X.dtypes.value_counts())
+        st.write(X.dtypes.astype(str).value_counts())
 
     y = df[target]
 
@@ -175,22 +157,7 @@ def show_ml(df):
 
     st.subheader("Problem Detection")
 
-    if y.dtype == "object" or str(y.dtype) == "category" or y.dtype == "bool":
-
-        auto_detected = "Classification"
-
-    elif pd.api.types.is_numeric_dtype(y):
-
-        is_whole_numbers = (y.dropna() % 1 == 0).all()
-
-        if is_whole_numbers and y.nunique() <= 10:
-            auto_detected = "Classification"
-        else:
-            auto_detected = "Regression"
-
-    else:
-
-        auto_detected = "Classification"
+    auto_detected = detect_problem_type(y)
 
     st.info(f"Auto-Detected : {auto_detected}")
 
@@ -200,24 +167,14 @@ def show_ml(df):
         index=0 if auto_detected == "Classification" else 1
     )
 
-    if problem_type == "Regression":
+    X, y, dropped_target_rows = prepare_target(X, y, problem_type)
 
-        y = pd.to_numeric(y, errors="coerce")
+    if dropped_target_rows > 0:
 
-        if y.isnull().sum() > 0:
-
-            st.warning(
-                f"⚠️ {y.isnull().sum()} target values could not be "
-                f"converted to numbers and will be dropped."
-            )
-
-            valid_idx = y.dropna().index
-            X = X.loc[valid_idx]
-            y = y.loc[valid_idx]
-
-    else:
-
-        y = y.astype(str)
+        st.warning(
+            f"⚠️ {dropped_target_rows} target values could not be "
+            f"converted to numbers and will be dropped."
+        )
 
     # =====================================================
     # Training Mode
@@ -288,6 +245,15 @@ def show_ml(df):
 
         st.success("Training Completed")
 
+        failed_models = result_df.attrs.get("failed_models", [])
+
+        if failed_models:
+
+            st.warning(
+                "These models could not be trained and were skipped: "
+                + "; ".join(f"{name} ({reason[:80]})" for name, reason in failed_models)
+            )
+
         st.session_state["ml_result_df"]      = result_df
         st.session_state["ml_best_model_name"] = best_model
         st.session_state["ml_trained_model"]   = trained_model
@@ -298,7 +264,25 @@ def show_ml(df):
         st.session_state["ml_y_train"]         = y_train
         st.session_state["ml_problem_type"]    = problem_type
 
+        # Needed by the Prediction page (input form + same encoding as training)
+        st.session_state["ml_meta"] = build_prediction_meta(
+            feature_df=feature_df,
+            categorical_cols=categorical_cols,
+            x_columns=list(X.columns),
+            target=target,
+            problem_type=problem_type
+        )
+
+        st.session_state.pop("pred_result", None)
+
         st.session_state.pop("tuning_results", None)
+
+        st.session_state.pop("ml_importance", None)
+
+        # Leakage check: does one single feature already predict the target?
+        st.session_state["ml_leakage"] = single_feature_scan(
+            df, features, target, problem_type
+        )
 
     # =====================================================
     # Render results
@@ -317,6 +301,22 @@ def show_ml(df):
         problem_type = st.session_state["ml_problem_type"]
 
         st.markdown("---")
+
+        _score_column = "Accuracy" if problem_type == "Classification" else "R2 Score"
+
+        _warning = perfect_score_warning(problem_type, float(result_df[_score_column].max()))
+
+        if _warning:
+
+            st.error("⚠️ " + _warning)
+
+        for leak in st.session_state.get("ml_leakage", []):
+
+            st.error(
+                f"🚨 **{leak['feature']}** alone predicts the target with "
+                f"{leak['score'] * 100:.1f}% score, so it probably leaks the answer. "
+                f"Remove it from the feature list and train again."
+            )
 
         show_best_model_summary(best_model, result_df, problem_type)
 

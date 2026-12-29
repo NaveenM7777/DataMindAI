@@ -1,0 +1,16 @@
+MILESTONE 2 - how to apply
+1. Copy EVERYTHING inside this folder into D:\PROJECTAI\DATAMINDAI (Replace when asked).
+2. In the terminal (venv active):
+      pip install -r requirements-api.txt
+      pip install -r requirements-dev.txt
+      pytest                      -> expect: 66 passed
+3. Streamlit app:   streamlit run app.py
+4. API backend:     uvicorn backend.main:app --reload
+      open http://127.0.0.1:8000/docs   (Swagger page)
+5. In Swagger, try in this order:
+      POST /datasets/upload            -> choose a CSV -> copy dataset_id
+      GET  /datasets/{dataset_id}/summary
+      POST /datasets/{dataset_id}/train   body: {"target": "YourTargetColumn"}  -> copy model_id
+      GET  /models/{model_id}          -> see the input fields
+      POST /models/{model_id}/predict  body: {"values": {"Age": 40}}
+6. git add -A ; git commit -m "Milestone 2: data flow fix + FastAPI backend"

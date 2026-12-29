@@ -21,7 +21,8 @@ def show_home():
 - Data Preprocessing
 - Feature Engineering
 - Machine Learning
-- AI Chat
+- Prediction (try your trained model)
+- AI Agent
+- Analyst Team (multi-agent)
 - RAG over PDFs
-- AI Agents
 """)

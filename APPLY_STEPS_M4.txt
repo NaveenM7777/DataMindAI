@@ -1,0 +1,19 @@
+MILESTONE 4 - how to apply
+1. Copy EVERYTHING inside this folder into D:\PROJECTAI\DATAMINDAI (Replace when asked).
+2. Delete the old agent files:
+      powershell -ExecutionPolicy Bypass -File .\cleanup.ps1
+3. Install the agent libraries:
+      pip install -r requirements-agent.txt
+4. IMPORTANT for Streamlit Cloud: open requirements.txt and add these 3 lines at the end:
+      langgraph
+      langchain-core
+      langchain-groq
+   (the app imports them now; without them the deployed app will crash)
+5. pytest                    -> expect: 113 passed
+6. streamlit run app.py -> upload your CSV -> AI Agent page. Try, in order:
+      "Give me an overview of this dataset."
+      "Is Customer ID a problem if I predict Gender?"      (uses the leakage tool)
+      "Train a quick model for Gender."                     (uses train_models + baseline)
+      "What about Subscription Status instead?"            (follow-up: tests memory)
+   Open "How the agent got this answer" under each reply to see the tool calls.
+7. git add -A ; git commit -m "Milestone 4: LangGraph ReAct agent"

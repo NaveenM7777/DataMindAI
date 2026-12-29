@@ -1,6 +1,7 @@
 import time
 import pandas as pd
-import streamlit as st
+
+from app.model_wrappers import LabelEncodedClassifier
 # ==========================================================
 # Classification Models
 # ==========================================================
@@ -143,9 +144,12 @@ def get_models(problem_type, training_mode):
 
             if XGBOOST_AVAILABLE:
 
-                models["XGBoost"] = XGBClassifier(
-                    random_state=42,
-                    verbosity=0
+                # XGBoost needs numeric labels; the wrapper handles text labels
+                models["XGBoost"] = LabelEncodedClassifier(
+                    XGBClassifier(
+                        random_state=42,
+                        verbosity=0
+                    )
                 )
 
             if LIGHTGBM_AVAILABLE:
@@ -280,6 +284,7 @@ def train_all_models(
     )
 
     results = []
+    failed_models = []
 
     best_model_name = None
     best_model = None
@@ -443,6 +448,8 @@ def train_all_models(
             print(f"FAILED MODEL : {name}")
             print(f"ERROR TYPE   : {type(e).__name__}")
             print(f"ERROR        : {e}")
+
+            failed_models.append((name, str(e)))
             print("=" * 70)
 
     # ======================================================
@@ -508,6 +515,9 @@ def train_all_models(
     print(f"Total Models Trained : {len(result_df)}")
     print(f"Best Model           : {best_model_name}")
     print("=" * 70)
+
+    # Models that could not be trained (shown as a warning on the ML page)
+    result_df.attrs["failed_models"] = failed_models
 
     # ======================================================
     # Return

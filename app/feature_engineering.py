@@ -1,3 +1,5 @@
+import warnings
+
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -415,7 +417,9 @@ def show_feature_engineering(df):
 
             try:
 
-                converted = pd.to_datetime(working_df[col], errors="coerce")
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    converted = pd.to_datetime(working_df[col], errors="coerce")
 
                 # If most values converted successfully, treat as a date column
                 if converted.notnull().sum() >= 0.8 * len(converted):

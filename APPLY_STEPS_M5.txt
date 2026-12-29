@@ -1,0 +1,12 @@
+MILESTONE 5 - how to apply
+1. Copy EVERYTHING inside this folder into D:\PROJECTAI\DATAMINDAI (Replace when asked).
+2. No new packages are needed (BM25 is built in; the reranker uses sentence-transformers you already have).
+3. pytest                    -> expect: 145 passed
+4. streamlit run app.py -> RAG (PDF) page:
+   a) Upload a PDF. Ask a normal question -> answer should cite pages like (page 3).
+   b) Open "Search settings". Try Vector only / Keyword only / Hybrid on the same question.
+   c) Ask a follow-up ("and what about ...?") -> a line "Searched for: ..." shows the rewritten query.
+   d) Open "Evaluate retrieval": write 4-6 lines like   What is the refund period? | 3
+      (question | page number where the answer is) -> Run -> compare the methods in the table.
+   e) AI Agent page: ask a question about the PDF -> it uses the search_pdf tool.
+5. git add -A ; git commit -m "Milestone 5: hybrid search, reranking, query rewriting, retrieval evaluation"

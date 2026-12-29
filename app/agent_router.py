@@ -1,29 +1,6 @@
-import os
-from groq import Groq
-from dotenv import load_dotenv
-
 from app.agent_tools import TOOL_REGISTRY, execute_tool
-
-load_dotenv()
-
-_API_KEY = os.getenv("GROQ_API_KEY")
-
-_MODEL_NAME = "openai/gpt-oss-120b"
-
-_client = None
-
-
-def _ensure_configured():
-
-    global _client
-
-    if not _API_KEY:
-
-        raise ValueError("GROQ_API_KEY not found. Please add it to your .env file.")
-
-    if _client is None:
-
-        _client = Groq(api_key=_API_KEY)
+from app.llm_client import get_client
+from config.settings import LLM_MODEL
 
 
 def _build_tools_schema():
@@ -88,8 +65,8 @@ Do not just repeat both results separately — actually integrate them into a
 coherent response that directly addresses what the user asked.
 """
 
-    response = _client.chat.completions.create(
-        model=_MODEL_NAME,
+    response = get_client().chat.completions.create(
+        model=LLM_MODEL,
         messages=[
             {"role": "system", "content": "You are a helpful data science assistant that synthesizes information clearly, using conversation context when relevant."},
             {"role": "user", "content": synthesis_prompt}
@@ -110,7 +87,7 @@ def route_request(df, user_request, target_column=None, conversation_history=Non
     conversation_history: list of {"role": "user"/"assistant", "content": str}
     """
 
-    _ensure_configured()
+    get_client()
 
     tools_schema = _build_tools_schema()
 
@@ -147,8 +124,8 @@ def route_request(df, user_request, target_column=None, conversation_history=Non
 
     try:
 
-        response = _client.chat.completions.create(
-            model=_MODEL_NAME,
+        response = get_client().chat.completions.create(
+            model=LLM_MODEL,
             messages=messages,
             tools=tools_schema,
             tool_choice="auto",

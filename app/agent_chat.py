@@ -1,23 +1,167 @@
+"""
+AI Agent page (LangGraph ReAct agent with guardrails and human approval).
+"""
+
+import json
+import uuid
+
 import streamlit as st
 
-from app.agent_router import route_request
-from app.agent_tools import TOOL_REGISTRY
+from app.agent_memory import load_thread_history, make_checkpointer
+from app.agent_graph import build_agent, resume_agent, run_agent
+from app.agent_toolkit import build_tools
+from app.guardrails import (
+    APPROVAL_TOOLS,
+    RateLimiter,
+    check_user_input,
+    sanitize_chunks,
+    scan_dataframe_for_pii,
+)
+from app.llm_client import get_chat_model, get_fallback_chat_models
+from app.llm_gateway import UsageCallback, usage_tracker
+from app.usage_panel import show_usage_panel
+from config.settings import AGENT_DB_PATH, LLM_MODEL
+
+MAX_REQUESTS = 10          # messages ...
+WINDOW_SECONDS = 120       # ... per 2 minutes, per session
+
+EXAMPLES = [
+    "Give me an overview of this dataset.",
+    "Which columns are most correlated?",
+    "Can I trust a model that predicts the first categorical column? Check for leakage.",
+    "Train a quick model for <column name> and tell me if it beats guessing.",
+]
 
 
-_TOOL_LABELS = {
-    "ai_chat": "AI Chat",
-    "rag": "RAG (PDF)",
-    "ml_quick": "Machine Learning",
-    "eda_summary": "EDA",
-    "preprocessing_summary": "🧹 Preprocessing"
-}
+def _rag_search(question):
+    """Passages from the PDF uploaded on the RAG page (hybrid search, cleaned)."""
+
+    retriever = st.session_state.get("rag_retriever")
+
+    if retriever is None:
+
+        return "No PDF has been uploaded yet. Upload one on the RAG (PDF) page first."
+
+    chunks = sanitize_chunks(retriever.search(question, top_k=4, mode="hybrid"))
+
+    if not chunks:
+
+        return "Nothing relevant was found in the PDF."
+
+    text = "\n\n".join(f"[page {c['page']}] {c['text']}" for c in chunks)
+
+    removed = sum(c["injection_removed"] for c in chunks)
+
+    if removed:
+
+        text += (
+            f"\n\n[Security notice: {removed} sentence(s) that looked like "
+            "instructions were removed from the document text.]"
+        )
+
+    return text
 
 
-def _format_tool_labels(tool_names):
+def _show_steps(steps):
 
-    labels = [_TOOL_LABELS.get(name, name) for name in tool_names]
+    if not steps:
 
-    return " + ".join(labels)
+        return
+
+    with st.expander(f"How the agent got this answer ({len(steps)} tool call(s))"):
+
+        for number, step in enumerate(steps, start=1):
+
+            st.markdown(f"**{number}. `{step['tool']}`**")
+
+            if step["args"]:
+
+                st.code(json.dumps(step["args"], indent=2), language="json")
+
+            st.text(step["result"])
+
+
+def _privacy_panel(df):
+
+    pii = scan_dataframe_for_pii(df, sample_rows=300)
+
+    if pii:
+
+        st.warning(
+            "🔒 Personal data detected in: "
+            + ", ".join(f"**{col}** ({'/'.join(types)})" for col, types in pii.items())
+            + ". The agent never sees these values: they are hidden or replaced "
+            "by tags like [EMAIL] before anything is sent to the AI."
+        )
+
+    else:
+
+        st.caption("🔒 Privacy scan: no personal data detected in this dataset.")
+
+
+def _store_result(result):
+    """Save the outcome of a run: a finished answer, an error, or a pending approval."""
+
+    if result.awaiting_approval:
+
+        st.session_state["agent_pending"] = {"tools": result.pending, "steps": result.steps}
+
+        return
+
+    st.session_state["agent_pending"] = None
+
+    content = result.error if result.error else result.answer
+
+    st.session_state["agent_history"].append({
+        "role": "assistant",
+        "content": content or "(no answer)",
+        "steps": result.steps,
+        "error": bool(result.error),
+    })
+
+
+def _approval_card(graph):
+
+    pending = st.session_state["agent_pending"]
+
+    with st.container(border=True):
+
+        st.markdown("### ✋ Approval needed")
+
+        st.write("The agent wants to run:")
+
+        for call in pending["tools"]:
+
+            st.markdown(f"**`{call['name']}`**")
+
+            st.code(json.dumps(call["args"], indent=2), language="json")
+
+        st.caption("Training uses a lot of CPU, so you decide whether it runs.")
+
+        approve, reject = st.columns(2)
+
+        decision = None
+
+        if approve.button("Approve", key="agent_approve", type="primary"):
+
+            decision = True
+
+        if reject.button("Reject", key="agent_reject"):
+
+            decision = False
+
+    if decision is not None:
+
+        with st.spinner("Agent is working..."):
+
+            result = resume_agent(
+                graph, st.session_state["agent_thread_id"], decision,
+                callbacks=[UsageCallback(usage_tracker, LLM_MODEL)],
+            )
+
+        _store_result(result)
+
+        st.rerun()
 
 
 def show_agent_chat(df):
@@ -27,156 +171,166 @@ def show_agent_chat(df):
     st.markdown("---")
 
     st.caption(
-        "Ask a question or give a task. The Agent will automatically pick "
-        "one or two tools needed — Machine Learning, EDA, Preprocessing, "
-        "AI Chat, or RAG — and combine the results if needed. It also "
-        "remembers recent conversation context for follow-up questions."
+        "The agent thinks step by step: it picks a tool, reads the result, and "
+        "repeats until it can answer. It remembers this conversation, so you "
+        "can ask follow-up questions."
     )
 
-    with st.expander("Available Tools"):
+    if "agent_checkpointer" not in st.session_state:
 
-        for tool_name, tool_info in TOOL_REGISTRY.items():
+        st.session_state["agent_checkpointer"] = make_checkpointer(AGENT_DB_PATH)
+        st.session_state["agent_thread_id"] = uuid.uuid4().hex
+        st.session_state["agent_history"] = []
+        st.session_state["agent_pending"] = None
 
-            label = _TOOL_LABELS.get(tool_name, tool_name)
+    if st.session_state.get("agent_rate_limiter") is None:
 
-            st.markdown(f"**{label}** — {tool_info['description']}")
+        st.session_state["agent_rate_limiter"] = RateLimiter(MAX_REQUESTS, WINDOW_SECONDS)
+
+    _privacy_panel(df)
+
+    require_approval = st.checkbox(
+        "Ask for my approval before running heavy tools (model training)",
+        value=True,
+        key="agent_require_approval",
+    )
+
+    tools = build_tools(df, st.session_state, rag_search=_rag_search)
+
+    with st.expander("Tools the agent can use"):
+
+        for tool in tools:
+
+            lock = " 🔒 needs approval" if require_approval and tool.name in APPROVAL_TOOLS else ""
+
+            st.markdown(f"**{tool.name}**{lock}: {tool.description.splitlines()[0]}")
+
+    with st.expander("Example questions"):
+
+        for example in EXAMPLES:
+
+            st.markdown(f"- {example}")
 
     st.markdown("---")
-
-    if "agent_history" not in st.session_state:
-
-        st.session_state["agent_history"] = []
 
     for turn in st.session_state["agent_history"]:
 
         with st.chat_message(turn["role"]):
 
-            st.markdown(turn["content"])
+            if turn.get("error"):
 
-            if turn["role"] == "assistant" and "tools_used" in turn:
-
-                label = _format_tool_labels(turn["tools_used"])
-
-                st.caption(f"Tool(s) used: {label}")
-
-    if st.session_state.get("agent_awaiting_target"):
-
-        st.warning("I need to know which column to predict before training.")
-
-        available_columns = st.session_state["agent_available_columns"]
-
-        selected_target = st.selectbox(
-            "Select the target column to predict:",
-            available_columns,
-            key="agent_target_select"
-        )
-
-        if st.button("Confirm Target and Train"):
-
-            pending_question = st.session_state["agent_pending_question"]
-
-            with st.spinner("Training with your selected target column..."):
-
-                response = route_request(
-                    df,
-                    pending_question,
-                    target_column=selected_target,
-                    conversation_history=st.session_state["agent_history"]
-                )
-
-            with st.chat_message("assistant"):
-
-                st.markdown(response["result"])
-
-                label = _format_tool_labels(response["tools_used"])
-
-                st.caption(f"Tool(s) used: {label}")
-
-            st.session_state["agent_history"].append({
-                "role": "assistant",
-                "content": response["result"],
-                "tools_used": response["tools_used"]
-            })
-
-            st.session_state["agent_awaiting_target"] = False
-            st.session_state["agent_pending_question"] = None
-            st.session_state["agent_available_columns"] = None
-
-            st.rerun()
-
-        return
-
-    user_request = st.chat_input("Ask the Agent to do something...")
-
-    if user_request:
-
-        st.session_state["agent_history"].append({
-            "role": "user",
-            "content": user_request
-        })
-
-        with st.chat_message("user"):
-            st.markdown(user_request)
-
-        with st.chat_message("assistant"):
-
-            with st.spinner("Agent is deciding which tool(s) to use..."):
-
-                # Pass history EXCLUDING the message just added, since it's
-                # sent separately as the current request
-                history_without_last = st.session_state["agent_history"][:-1]
-
-                response = route_request(
-                    df,
-                    user_request,
-                    conversation_history=history_without_last
-                )
-
-            if response.get("needs_target_selection"):
-
-                st.session_state["agent_awaiting_target"] = True
-                st.session_state["agent_pending_question"] = user_request
-                st.session_state["agent_available_columns"] = response["available_columns"]
-
-                st.info("Please select the target column below to continue.")
-
-                st.rerun()
+                st.error(turn["content"])
 
             else:
 
-                st.markdown(response["result"])
+                st.markdown(turn["content"])
 
-                if response["tools_used"]:
+            if turn["role"] == "assistant":
 
-                    label = _format_tool_labels(response["tools_used"])
+                _show_steps(turn.get("steps"))
 
-                    st.caption(f"Tool(s) used: {label}")
+    try:
 
-                    if len(response["tools_used"]) > 1 and "raw_tool_results" in response:
+        graph = build_agent(
+            get_chat_model(),
+            tools,
+            st.session_state["agent_checkpointer"],
+            approval_tools=APPROVAL_TOOLS if require_approval else frozenset(),
+            fallbacks=get_fallback_chat_models(),
+        )
 
-                        with st.expander("See individual tool outputs"):
+    except ValueError as error:
 
-                            for r in response["raw_tool_results"]:
+        graph = None
+        model_error = str(error)
 
-                                tool_label = _TOOL_LABELS.get(r["tool"], r["tool"])
+    else:
 
-                                st.markdown(f"**{tool_label}:**")
+        model_error = ""
 
-                                st.markdown(r["result"])
+    st.caption(
+        f"Conversation id: `{st.session_state['agent_thread_id']}` "
+        + ("(saved to disk, can be resumed later)" if AGENT_DB_PATH else "(kept in memory only)")
+    )
 
-                                st.markdown("---")
+    if AGENT_DB_PATH and graph is not None:
 
-                st.session_state["agent_history"].append({
-                    "role": "assistant",
-                    "content": response["result"],
-                    "tools_used": response["tools_used"]
-                })
+        with st.expander("Resume a saved conversation"):
+
+            resume_id = st.text_input("Conversation id", key="agent_resume_id")
+
+            if st.button("Resume"):
+
+                history = load_thread_history(graph, resume_id.strip()) if resume_id.strip() else []
+
+                if history:
+
+                    st.session_state["agent_thread_id"] = resume_id.strip()
+                    st.session_state["agent_history"] = history
+                    st.session_state["agent_pending"] = None
+
+                    st.rerun()
+
+                else:
+
+                    st.warning("No saved conversation with that id.")
+
+    pending = st.session_state.get("agent_pending")
+
+    if pending and graph is not None:
+
+        _approval_card(graph)
+
+    user_request = st.chat_input("Ask the agent about your data...", disabled=bool(pending))
+
+    if user_request:
+
+        limiter = st.session_state["agent_rate_limiter"]
+
+        if not limiter.allow():
+
+            st.warning(
+                f"Too many requests. Please wait {limiter.retry_after():.0f} seconds "
+                "(this protects the free Groq quota)."
+            )
+
+        elif graph is None:
+
+            st.error(model_error)
+
+        else:
+
+            clean_request, notes = check_user_input(user_request)
+
+            st.session_state["agent_history"].append({"role": "user", "content": clean_request})
+
+            with st.chat_message("user"):
+
+                st.markdown(clean_request)
+
+                for note in notes:
+
+                    st.caption("🔒 " + note)
+
+            with st.spinner("Agent is working..."):
+
+                result = run_agent(
+                    graph, clean_request, st.session_state["agent_thread_id"],
+                    callbacks=[UsageCallback(usage_tracker, LLM_MODEL)],
+                )
+
+            _store_result(result)
+
+            st.rerun()
 
     st.markdown("---")
+
+    show_usage_panel()
 
     if st.button("Clear Agent Chat"):
 
         st.session_state["agent_history"] = []
-        st.session_state["agent_awaiting_target"] = False
+        st.session_state["agent_pending"] = None
+        st.session_state["agent_thread_id"] = uuid.uuid4().hex
 
         st.rerun()

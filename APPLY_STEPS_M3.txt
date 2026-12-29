@@ -1,0 +1,10 @@
+MILESTONE 3 - how to apply
+1. Copy EVERYTHING inside this folder into D:\PROJECTAI\DATAMINDAI (Replace when asked).
+2. pytest                    -> expect: 86 passed
+3. streamlit run app.py
+4. Try with your shopping CSV:
+   a) Machine Learning -> target Gender -> "Customer ID" is now left out by default (blue note).
+   b) Add Customer ID back manually -> Train -> red leakage warning appears.
+   c) Choose "Full AutoML" -> XGBoost now trains (no "FAILED MODEL" in the terminal).
+   d) Prediction page -> baseline line, overconfidence note, "What Drives the Model?" button.
+5. git add -A ; git commit -m "Milestone 3: leakage guard, baseline, feature importance, XGBoost fix, faster upload"

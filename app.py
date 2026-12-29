@@ -1,6 +1,5 @@
 import streamlit as st
 from streamlit_option_menu import option_menu
-from app.grok_chat import show_grok_chat
 from app.theme import apply_theme
 from app.preprocessing import show_preprocessing
 from app.home import show_home
@@ -14,6 +13,9 @@ from app.ml import show_ml
 from app.feature_engineering import show_feature_engineering
 from app.rag_chat import show_rag_chat
 from app.agent_chat import show_agent_chat
+from app.prediction import show_prediction
+from app.team_chat import show_team_chat
+from app.data_flow import sync_dataset, fe_input_df, final_df
 
 from utils.logger import logger
 
@@ -54,12 +56,12 @@ with st.sidebar:
         options=[
             "Preview", "Summary", "EDA", "Preprocessing",
             "Feature Engineering", "Machine Learning",
-            "AI Chat", "RAG (PDF)", "AI Agent"
+            "Prediction", "AI Agent", "Analyst Team", "RAG (PDF)"
         ],
 
         icons=[
             "eye", "clipboard-data", "bar-chart-line", "brush",
-            "gear", "cpu", "chat-dots", "file-earmark-text", "robot"
+            "gear", "cpu", "bullseye", "robot", "people", "file-earmark-text"
         ],
 
         menu_icon="cast",
@@ -108,38 +110,46 @@ if df is not None:
 
     st.success("✅ Dataset Loaded Successfully")
 
+    # A new upload clears everything derived from the previous dataset
+    sync_dataset(st.session_state, df)
+
+    raw_df = df
+
+    # ------------------------------------------------------
+    # Flow:  raw -> Preprocessing -> Feature Engineering -> ML
+    # ------------------------------------------------------
+
     if selected == "Preview":
-        show_preview(df)
+        show_preview(raw_df)
 
     elif selected == "Summary":
-        show_summary(df)
-        show_column_info(df)
-        show_statistics(df)
+        show_summary(raw_df)
+        show_column_info(raw_df)
+        show_statistics(raw_df)
 
     elif selected == "EDA":
-        show_visualization(df)
+        show_visualization(raw_df)
 
     elif selected == "Preprocessing":
-        processed_df = show_preprocessing(df)
-        if processed_df is not None:
-            df = processed_df
+        show_preprocessing(raw_df)
 
     elif selected == "Feature Engineering":
-        engineered_df = show_feature_engineering(df)
-        if engineered_df is not None:
-            df = engineered_df
+        show_feature_engineering(fe_input_df(st.session_state, raw_df))
 
     elif selected == "Machine Learning":
-        show_ml(df)
+        show_ml(final_df(st.session_state, raw_df))
 
-    elif selected == "AI Chat":
-        show_grok_chat(df)
+    elif selected == "Prediction":
+        show_prediction()
+
+    elif selected == "AI Agent":
+        show_agent_chat(final_df(st.session_state, raw_df))
+
+    elif selected == "Analyst Team":
+        show_team_chat(final_df(st.session_state, raw_df))
 
     elif selected == "RAG (PDF)":
         show_rag_chat()
-
-    elif selected == "AI Agent":
-        show_agent_chat(df)
 
 
 st.markdown("---")

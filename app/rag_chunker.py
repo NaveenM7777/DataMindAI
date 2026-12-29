@@ -37,6 +37,11 @@ def chunk_text(full_text, chunk_size=500, chunk_overlap=50):
 
             chunks.append(chunk)
 
+        # Stop once the last words are covered (avoids a duplicate tail chunk)
+        if end >= len(words):
+
+            break
+
         # Move start forward, leaving overlap words for context continuity
         start = end - chunk_overlap
 

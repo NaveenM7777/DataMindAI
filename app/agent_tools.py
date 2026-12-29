@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from app.context_builder import build_system_instruction
-from app.grok_client import send_message as ai_chat_send_message
+from app.llm_client import send_message as ai_chat_send_message
 
 from app.rag_embeddings import create_query_embedding
 from app.rag_llm import ask_with_context
@@ -11,7 +11,7 @@ from app.model_trainer import train_all_models
 
 
 # ==========================================================
-# Tool: AI Chat (dataset / ML reasoning)
+# Tool: Dataset Q&A (dataset / ML reasoning)
 # ==========================================================
 
 def tool_ai_chat(df, question):
@@ -34,7 +34,7 @@ def tool_ai_chat(df, question):
 
     except Exception as e:
 
-        return f"❌ AI Chat tool failed: {e}"
+        return f"❌ Dataset Q&A tool failed: {e}"
 
 
 # ==========================================================
