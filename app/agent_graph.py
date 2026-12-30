@@ -81,7 +81,22 @@ def _retry_exceptions():
         return (ConnectionError, TimeoutError)
 
 
-def build_agent(llm, tools, checkpointer=None, retries=3, approval_tools=APPROVAL_TOOLS):
+def _fallback_exceptions():
+    """Errors after which the next model is tried."""
+
+    try:
+
+        import groq
+
+        return _retry_exceptions() + (groq.NotFoundError,)
+
+    except Exception:
+
+        return _retry_exceptions()
+
+
+def build_agent(llm, tools, checkpointer=None, retries=3, approval_tools=APPROVAL_TOOLS,
+                fallbacks=()):
     """
     Compile the LangGraph agent.
 
@@ -92,11 +107,23 @@ def build_agent(llm, tools, checkpointer=None, retries=3, approval_tools=APPROVA
     This needs a checkpointer, because the paused state must be saved.
     """
 
-    llm_with_tools = llm.bind_tools(tools).with_retry(
-        retry_if_exception_type=_retry_exceptions(),
-        stop_after_attempt=retries,
-        wait_exponential_jitter=True,
-    )
+    def with_retries(model):
+
+        return model.bind_tools(tools).with_retry(
+            retry_if_exception_type=_retry_exceptions(),
+            stop_after_attempt=retries,
+            wait_exponential_jitter=True,
+        )
+
+    # main model (with retries) -> fallback models (each with retries) if it keeps failing
+    llm_with_tools = with_retries(llm)
+
+    if fallbacks:
+
+        llm_with_tools = llm_with_tools.with_fallbacks(
+            [with_retries(model) for model in fallbacks],
+            exceptions_to_handle=_fallback_exceptions(),
+        )
 
     def agent_node(state: MessagesState):
 
@@ -240,13 +267,17 @@ def _finish(graph, config, state):
     return AgentResult(answer=answer if isinstance(answer, str) else str(answer), steps=steps)
 
 
-def _invoke(graph, payload, thread_id, recursion_limit):
+def _invoke(graph, payload, thread_id, recursion_limit, callbacks=None):
     """Run or resume the graph. Never raises."""
 
     config = {
         "configurable": {"thread_id": thread_id},
         "recursion_limit": recursion_limit,
     }
+
+    if callbacks:
+
+        config["callbacks"] = callbacks
 
     try:
 
@@ -269,17 +300,21 @@ def _invoke(graph, payload, thread_id, recursion_limit):
         return AgentResult(answer="", error=_friendly_error(error))
 
 
-def run_agent(graph, user_message, thread_id, recursion_limit=10):
+def run_agent(graph, user_message, thread_id, recursion_limit=10, callbacks=None):
     """
     Send one user message to the agent. Never raises: problems come back as
     AgentResult.error. If a tool needs approval, the result has `pending`
     and the conversation continues with resume_agent().
     """
 
-    return _invoke(graph, {"messages": [HumanMessage(user_message)]}, thread_id, recursion_limit)
+    return _invoke(
+        graph, {"messages": [HumanMessage(user_message)]}, thread_id, recursion_limit, callbacks
+    )
 
 
-def resume_agent(graph, thread_id, approved, recursion_limit=10):
+def resume_agent(graph, thread_id, approved, recursion_limit=10, callbacks=None):
     """Continue a paused run after the user approved or rejected the tool."""
 
-    return _invoke(graph, Command(resume={"approved": bool(approved)}), thread_id, recursion_limit)
+    return _invoke(
+        graph, Command(resume={"approved": bool(approved)}), thread_id, recursion_limit, callbacks
+    )

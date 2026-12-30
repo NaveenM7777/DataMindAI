@@ -1,24 +1,30 @@
 """
 Single shared Groq client for the whole project.
 
-Every module imports from here, so the API key, the model name,
-retries and fallback live in one place.
+Before: every module created its own Groq client.
+Now:    every module imports from here, so the API key, the model name and
+        (later) retries, fallback and cost tracking live in ONE place.
 """
 
 from groq import Groq
 
+from app.llm_gateway import Gateway, TTLCache, usage_tracker
 from config.settings import (
-    GROQ_API_KEY,
-    LLM_MODEL,
-    DEFAULT_TEMPERATURE,
+    CACHE_MAX_ITEMS,
+    CACHE_TTL_SECONDS,
     DEFAULT_MAX_TOKENS,
+    DEFAULT_TEMPERATURE,
+    GROQ_API_KEY,
+    LLM_BACKOFF_SECONDS,
+    LLM_FALLBACK_MODELS,
+    LLM_MODEL,
+    LLM_RETRIES,
 )
 
 _client = None
+_gateway = None
 
-# Backup models, tried in order when the main model fails.
-# Use the same name style as LLM_MODEL in config/settings.py.
-FALLBACK_MODELS = ["openai/gpt-oss-20b"]
+MODEL_CHAIN = [LLM_MODEL] + LLM_FALLBACK_MODELS
 
 
 def get_client():
@@ -28,13 +34,42 @@ def get_client():
 
     if not GROQ_API_KEY:
 
-        raise ValueError("GROQ_API_KEY not found. Please add it to your .env file.")
+        raise ValueError(
+            "GROQ_API_KEY not found. Please add it to your .env file."
+        )
 
     if _client is None:
 
         _client = Groq(api_key=GROQ_API_KEY)
 
     return _client
+
+
+def get_gateway():
+    """The shared gateway: fallback, retries, cache and usage tracking."""
+
+    global _gateway
+
+    if _gateway is None:
+
+        _gateway = Gateway(
+            models=MODEL_CHAIN,
+            client_factory=lambda: get_client(),
+            retries=LLM_RETRIES,
+            backoff=LLM_BACKOFF_SECONDS,
+            cache=TTLCache(CACHE_TTL_SECONDS, CACHE_MAX_ITEMS),
+            tracker=usage_tracker,
+        )
+
+    return _gateway
+
+
+def reset_gateway():
+    """Forget the gateway (used by tests)."""
+
+    global _gateway
+
+    _gateway = None
 
 
 def chat(
@@ -45,21 +80,19 @@ def chat(
     tool_choice=None,
     model=None,
 ):
-    """Call the LLM and return the raw response object (use for tool calls)."""
+    """
+    Call the LLM through the gateway and return the raw response object.
+    Use this when you need tool calls. `model` pins one specific model.
+    """
 
-    kwargs = {
-        "model": model or LLM_MODEL,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    }
-
-    if tools is not None:
-
-        kwargs["tools"] = tools
-        kwargs["tool_choice"] = tool_choice or "auto"
-
-    return get_client().chat.completions.create(**kwargs)
+    return get_gateway().complete(
+        messages,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        tools=tools,
+        tool_choice=tool_choice,
+        models=[model] if model else None,
+    ).response
 
 
 def chat_text(
@@ -81,11 +114,12 @@ def chat_text(
 
 
 def send_message(system_context, chat_history, new_message):
-    """Send a chat turn and return the model reply as text.
+    """
+    system_context: str — dataset/app context to ground the model
+    chat_history: list of {"role": "user"/"assistant", "content": str}
+    new_message: str — the user's latest question
 
-    system_context is the dataset or app context given to the model.
-    chat_history is a list of dicts that have a role and a content key.
-    new_message is the latest question from the user.
+    Returns: str (the model's reply).
     """
 
     messages = [{"role": "system", "content": system_context}]
@@ -102,11 +136,13 @@ def send_message(system_context, chat_history, new_message):
 
 
 def get_chat_model(temperature=0.2, max_tokens=1024, model=None):
-    """LangChain chat model used by the LangGraph agent."""
+    """LangChain chat model (used by the LangGraph agent). Same key and model."""
 
     if not GROQ_API_KEY:
 
-        raise ValueError("GROQ_API_KEY not found. Please add it to your .env file.")
+        raise ValueError(
+            "GROQ_API_KEY not found. Please add it to your .env file."
+        )
 
     from langchain_groq import ChatGroq
 
@@ -119,14 +155,9 @@ def get_chat_model(temperature=0.2, max_tokens=1024, model=None):
 
 
 def get_fallback_chat_models(temperature=0.2, max_tokens=1024):
-    """Backup chat models for the agent. Empty list if there is no API key."""
-
-    if not GROQ_API_KEY:
-
-        return []
+    """The same chat model on the fallback models (tried if the main one fails)."""
 
     return [
         get_chat_model(temperature, max_tokens, model=name)
-        for name in FALLBACK_MODELS
-        if name != LLM_MODEL
+        for name in LLM_FALLBACK_MODELS
     ]

@@ -3,6 +3,7 @@ import streamlit as st
 
 from app.guardrails import redact_pii, sanitize_chunks
 from app.llm_client import chat_text
+from app.answer_eval import evaluate_rag_answers, parse_qa_cases
 from app.rag_chunker import chunk_text_with_metadata
 from app.rag_embeddings import create_embeddings, create_query_embedding
 from app.rag_eval import compare_modes, parse_cases
@@ -12,6 +13,7 @@ from app.rag_query import rewrite_query
 from app.rag_rerank import cross_encoder_scores
 from app.rag_retriever import HybridRetriever
 from app.rag_vectorstore import VectorStore
+from app.usage_panel import show_usage_panel
 
 MODE_LABELS = {
     "Hybrid (recommended)": "hybrid",
@@ -28,6 +30,14 @@ RAG_KEYS = [
 def _llm_for_rewrite(messages):
 
     return chat_text(messages, temperature=0.0, max_tokens=120)
+
+
+def _judge(messages):
+
+    return chat_text(messages, temperature=0.0, max_tokens=20)
+
+
+MAX_JUDGED_CASES = 6
 
 
 def _show_sources(sources):
@@ -75,12 +85,49 @@ def _evaluation_panel(retriever, top_k, use_reranker):
 
                 shown[col] = shown[col].map(lambda v: f"{v:.2f}")
 
-            st.dataframe(shown, use_container_width=True, hide_index=True)
+            st.dataframe(shown, width="stretch", hide_index=True)
 
             st.caption(
                 f"Top {top_k} chunks per question. Hit@K = right page found. "
                 "MRR = how high the first right chunk is ranked."
             )
+
+    with st.expander("Evaluate answer quality (LLM as a judge)"):
+
+        st.caption(
+            "One question per line:  question | page | reference answer (optional). "
+            f"For each, the AI answers and a second AI call grades it on faithfulness "
+            f"(no made-up facts), relevance and, if you gave a reference, correctness. "
+            f"Uses several LLM calls per question, so at most {MAX_JUDGED_CASES} are run."
+        )
+
+        qa_text = st.text_area("Test cases", key="rag_qa_cases", height=120)
+
+        if st.button("Run answer evaluation"):
+
+            cases = parse_qa_cases(qa_text)[:MAX_JUDGED_CASES]
+
+            if not cases:
+
+                st.warning("Add at least one line in the format: question | page | reference")
+
+                return
+
+            with st.spinner("Answering and grading..."):
+
+                table, summary = evaluate_rag_answers(
+                    cases,
+                    retrieve_fn=lambda q, k: retriever.search(q, top_k=k),
+                    answer_fn=lambda q, chunks: ask_with_context(q, chunks),
+                    judge=_judge,
+                    k=top_k,
+                )
+
+            st.dataframe(table, width="stretch", hide_index=True)
+
+            st.write({k: (None if v is None else round(v, 2)) for k, v in summary.items()})
+
+            st.caption("A judge model can be wrong or biased: use the scores as a signal, not proof.")
 
 
 def show_rag_chat():
@@ -341,6 +388,8 @@ def show_rag_chat():
     st.markdown("---")
 
     _evaluation_panel(retriever, top_k, use_reranker)
+
+    show_usage_panel()
 
     # =====================================================
     # Clear

@@ -83,7 +83,7 @@ def show_preprocessing(df):
 
         st.dataframe(
             missing_df,
-            use_container_width=True
+            width="stretch"
         )
 
         strategy = st.selectbox(
@@ -158,7 +158,7 @@ def show_preprocessing(df):
 
             st.dataframe(
                 processed_df.head(),
-                use_container_width=True
+                width="stretch"
             )
 
     # ======================================================
@@ -321,7 +321,7 @@ def show_preprocessing(df):
 
                 processed_df.head(),
 
-                use_container_width=True
+                width="stretch"
 
             )
 
@@ -399,7 +399,7 @@ def show_preprocessing(df):
 
                 processed_df.head(),
 
-                use_container_width=True
+                width="stretch"
 
             )
 
@@ -419,7 +419,7 @@ def show_preprocessing(df):
 
         processed_df.head(),
 
-        use_container_width=True
+        width="stretch"
 
     )
 

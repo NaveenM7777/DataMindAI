@@ -162,7 +162,8 @@ def pii_types_for_column(name, series, sample_rows=500):
 
             types.add(COLUMN_NAME_HINTS[token])
 
-    if "name" in tokens and PERSON_WORDS & set(tokens):
+    # "Name" on its own almost always means a person; "Item Name" does not
+    if "name" in tokens and (PERSON_WORDS & set(tokens) or tokens == ["name"]):
 
         types.add("PERSON_NAME")
 

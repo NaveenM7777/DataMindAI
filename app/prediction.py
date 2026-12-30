@@ -192,7 +192,7 @@ def _show_feature_importance(meta, model, best_model_name):
 
         with st.expander("See the numbers"):
 
-            st.dataframe(table, use_container_width=True)
+            st.dataframe(table, width="stretch")
 
 
 def _build_form(meta):
@@ -348,7 +348,7 @@ def _show_result(meta, metrics, saved):
 
         st.dataframe(
             pd.DataFrame([saved["values"]]),
-            use_container_width=True,
+            width="stretch",
         )
 
 

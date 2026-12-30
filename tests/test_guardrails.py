@@ -214,3 +214,11 @@ def test_rate_limiter_window_slides():
 
     assert limiter.allow() is True
     assert limiter.allow() is False
+
+
+def test_a_plain_name_column_counts_as_personal_data():
+
+    assert pii_types_for_column("Name", pd.Series(["Anita Rao"])) == ["PERSON_NAME"]
+    assert pii_types_for_column("name", pd.Series(["Anita Rao"])) == ["PERSON_NAME"]
+    assert pii_types_for_column("Item Name", pd.Series(["Blouse"])) == []
+    assert pii_types_for_column("Brand Name", pd.Series(["Zara"])) == []

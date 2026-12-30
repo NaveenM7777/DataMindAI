@@ -114,7 +114,7 @@ def show_classification_report_cards(y_test, prediction):
 
         st.dataframe(
             class_rows[["precision", "recall", "f1-score", "support"]].round(4),
-            use_container_width=True
+            width="stretch"
         )
 
         if "weighted avg" in report:
@@ -161,7 +161,7 @@ def show_feature_importance(model, X_train, top_n=10):
 
         top_features = importance_df.head(top_n)
 
-        st.dataframe(top_features, use_container_width=True)
+        st.dataframe(top_features, width="stretch")
 
         fig, ax = plt.subplots(figsize=(7, 4), dpi=80)
 

@@ -55,11 +55,10 @@ class ScriptedChatModel(BaseChatModel):
         # fresh id per call so repeated tool calls do not clash
         if reply.tool_calls:
 
-            reply = AIMessage(
-                content=reply.content,
-                tool_calls=[
+            reply = reply.model_copy(update={
+                "tool_calls": [
                     {**call, "id": f"{call['id']}_{self.index}"} for call in reply.tool_calls
                 ],
-            )
+            })
 
         return ChatResult(generations=[ChatGeneration(message=reply)])

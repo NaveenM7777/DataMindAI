@@ -324,7 +324,7 @@ def show_ml(df):
 
         st.subheader("Model Comparison")
 
-        st.dataframe(result_df, use_container_width=True)
+        st.dataframe(result_df, width="stretch")
 
         show_model_dashboard(result_df, problem_type)
 
@@ -531,7 +531,7 @@ def show_ml(df):
                         by=f"After ({score_label})", ascending=False
                     ).reset_index(drop=True)
 
-                    st.dataframe(comparison_df, use_container_width=True)
+                    st.dataframe(comparison_df, width="stretch")
 
                     best_tuned_name = comparison_df.iloc[0]["Model"]
 
@@ -546,7 +546,7 @@ def show_ml(df):
                                 columns=["Parameter", "Best Value"]
                             )
 
-                            st.dataframe(best_params_df, use_container_width=True)
+                            st.dataframe(best_params_df, width="stretch")
 
                             if r["improvement"] > 0:
 

@@ -524,7 +524,7 @@ def show_feature_engineering(df):
     st.markdown("---")
     st.header("Preview Engineered Dataset")
 
-    st.dataframe(working_df.head(20), use_container_width=True)
+    st.dataframe(working_df.head(20), width="stretch")
 
     st.write(f"Shape: {working_df.shape[0]} rows × {working_df.shape[1]} columns")
 
