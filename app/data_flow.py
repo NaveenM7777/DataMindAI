@@ -19,7 +19,7 @@ import pandas as pd
 # Everything that depends on the uploaded dataset.
 # When a different dataset is uploaded, all of this is cleared.
 DERIVED_KEYS = (
-    "pp_df", "pp_fp", "pp_version",
+    "pp_df", "pp_fp", "pp_version", "pp_undo", "pp_message",
     "fe_df", "fe_source_shape", "fe_history", "fe_pp_version",
     "ml_result_df", "ml_best_model_name", "ml_trained_model", "ml_prediction",
     "ml_X_test", "ml_X_train", "ml_y_test", "ml_y_train", "ml_problem_type",

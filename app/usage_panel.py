@@ -18,20 +18,44 @@ def show_usage_panel():
             f"**{', '.join(LLM_FALLBACK_MODELS) or 'none'}**."
         )
 
-        left, middle, right, last = st.columns(4)
+        used = summary["live_calls"] + summary["failed_calls"]
 
-        left.metric("Calls", summary["live_calls"])
-        middle.metric("Answered from cache", summary["cached_calls"])
-        right.metric("Used fallback model", summary["fallback_calls"])
-        last.metric("Avg latency", f"{summary['avg_latency']:.2f}s")
+        if not used and not summary["cached_calls"]:
+
+            st.info("No model requests yet, so there are no metrics to show.")
+            return
+
+        st.caption("Provider: **Groq**")
+
+        for column, (label, value) in zip(st.columns(4), [
+            ("Total requests", used),
+            ("Successful", summary["live_calls"]),
+            ("Failed", summary["failed_calls"]),
+            ("Retries", summary["retries"]),
+        ]):
+            column.metric(label, value)
 
         tokens = summary["prompt_tokens"] + summary["completion_tokens"]
 
+        for column, (label, value) in zip(st.columns(4), [
+            ("Input tokens", f"{summary['prompt_tokens']:,}" if tokens else "n/a"),
+            ("Output tokens", f"{summary['completion_tokens']:,}" if tokens else "n/a"),
+            ("Total tokens", f"{tokens:,}" if tokens else "n/a"),
+            ("Used fallback model", summary["fallback_calls"]),
+        ]):
+            column.metric(label, value)
+
+        latency = f"{summary['avg_latency']:.2f}s" if summary["live_calls"] else "n/a"
+
         st.caption(
-            f"Tokens: {tokens:,} ({summary['prompt_tokens']:,} in, "
-            f"{summary['completion_tokens']:,} out). Estimated cost at Groq's paid "
-            f"rates: ${summary['estimated_cost_usd']:.4f} (the free tier costs nothing)."
+            f"Answered from cache: {summary['cached_calls']}. Average latency: {latency}. "
+            f"Estimated cost at Groq's paid rates: ${summary['estimated_cost_usd']:.4f}."
         )
+
+        if summary["errors"]:
+
+            st.markdown("**Recent gateway errors**")
+            st.dataframe(pd.DataFrame(summary["errors"]), width="stretch", hide_index=True)
 
         if summary["by_model"]:
 

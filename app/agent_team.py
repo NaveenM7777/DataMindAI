@@ -26,15 +26,20 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 from app.agent_graph import build_agent, run_agent
+from app.model_compare import comparison_text
 
-EXPLORER_TOOLS = {"dataset_overview", "column_details", "top_correlations", "check_target_leakage"}
+EXPLORER_TOOLS = {"dataset_overview", "column_details", "top_correlations", "check_target_leakage",
+                  "find_outliers"}
 MODELER_TOOLS = {"check_target_leakage", "train_models", "predict_with_trained_model"}
 AGENTS = ("explorer", "modeler")
 MAX_STEPS = 4
 
+# one tool round is 3 graph steps (agent, approval, tools): 30 allows about 9 rounds
+SPECIALIST_RECURSION_LIMIT = 30
+
 PLANNER_PROMPT = """You plan the work of a data-analysis team for the user's request.
 Team members:
-- explorer: looks at the data (overview, columns, correlations, leakage checks)
+- explorer: looks at the data (overview, columns, missing values, outliers, correlations, leakage)
 - modeler: checks leakage and trains a quick model for a target column
 
 Reply with ONLY a JSON list of at most 4 steps, like:
@@ -45,7 +50,7 @@ Use the exact column names from the request. Use "modeler" only if a model is ne
 REPORTER_PROMPT = """You write the final report for a data-analysis request.
 Use ONLY the findings provided. Never invent numbers or columns.
 Format: a short Summary, Key findings, Model results (only if a model was trained),
-Cautions (leakage, weak models, skipped steps) and Suggested next steps. Be concise."""
+Limitations and cautions (leakage, weak models, failed or skipped steps) and Suggested next steps. Be concise."""
 
 
 class TeamState(TypedDict, total=False):
@@ -55,6 +60,7 @@ class TeamState(TypedDict, total=False):
     step: int
     findings: list
     report: str
+    report_error: str
 
 
 @dataclass
@@ -65,6 +71,7 @@ class TeamResult:
     findings: list = field(default_factory=list)
     pending: list = field(default_factory=list)     # modeling step waiting for approval
     error: str = ""
+    report_error: str = ""
 
     @property
     def awaiting_approval(self):
@@ -113,10 +120,17 @@ def _findings_text(findings):
 
         tools = ", ".join(s["tool"] for s in finding["steps"]) or "no tools"
 
-        parts.append(
+        text = (
             f"Step {number} ({finding['agent']}): {finding['task']}\n"
             f"Status: {finding['status']}. Tools used: {tools}.\n{finding['result']}"
         )
+
+        # the measured results themselves, not only the modeler's summary of them
+        for comparison in finding.get("comparisons", []):
+
+            text += "\n\nMEASURED RESULTS:\n" + comparison_text(comparison)
+
+        parts.append(text)
 
     return "\n\n".join(parts)
 
@@ -136,6 +150,12 @@ def build_team(llm, tools, checkpointer=None, fallbacks=(), callbacks=None, retr
             fallbacks=fallbacks, retries=retries,
         )
 
+    comparison_log = next(
+        (t.metadata["comparison_log"] for t in tools
+         if t.name == "train_models" and t.metadata and "comparison_log" in t.metadata),
+        None,
+    )
+
     explorer = specialist(EXPLORER_TOOLS)
     modeler = specialist(MODELER_TOOLS)
 
@@ -143,7 +163,7 @@ def build_team(llm, tools, checkpointer=None, fallbacks=(), callbacks=None, retr
 
         prompt = f"Overall request: {question}\nYour task: {task}"
 
-        return run_agent(graph, prompt, uuid.uuid4().hex, recursion_limit=12, callbacks=callbacks)
+        return run_agent(graph, prompt, uuid.uuid4().hex, recursion_limit=SPECIALIST_RECURSION_LIMIT, callbacks=callbacks)
 
     def finding_from(agent, task, result):
 
@@ -196,18 +216,42 @@ def build_team(llm, tools, checkpointer=None, fallbacks=(), callbacks=None, retr
 
         else:
 
+            before = len(comparison_log) if comparison_log is not None else 0
+
             finding = finding_from("modeler", task, ask_specialist(modeler, task, state["question"]))
+
+            if comparison_log is not None:
+
+                latest = {c["target"]: c for c in comparison_log[before:]}
+                finding["comparisons"] = list(latest.values())
+
+                if not latest:
+
+                    finding["status"] = "failed"
+                    finding["result"] += "\n\nNo model was trained in this step."
 
         return {"findings": state["findings"] + [finding], "step": state["step"] + 1}
 
     def reporter_node(state: TeamState):
 
-        reply = llm.invoke([
-            SystemMessage(REPORTER_PROMPT),
-            HumanMessage(f"Request: {state['question']}\n\nFindings:\n{_findings_text(state['findings'])}"),
-        ])
+        findings = _findings_text(state["findings"])
 
-        return {"report": str(reply.content)}
+        try:
+
+            reply = llm.invoke([
+                SystemMessage(REPORTER_PROMPT),
+                HumanMessage(f"Request: {state['question']}\n\nFindings:\n{findings}"),
+            ])
+
+        except Exception as error:
+
+            # keep the other agents' work: show it as it is, clearly labelled
+            return {
+                "report": "The reporter could not write a summary. Raw findings:\n\n" + findings,
+                "report_error": str(error)[:200],
+            }
+
+        return {"report": str(reply.content), "report_error": ""}
 
     builder = StateGraph(TeamState)
 
@@ -243,12 +287,27 @@ def _result(graph, config, state):
 
     return TeamResult(
         report=values.get("report", ""),
+        report_error=values.get("report_error", ""),
         plan=values.get("plan", []),
         findings=values.get("findings", []),
     )
 
 
-def _invoke(graph, payload, thread_id, recursion_limit, callbacks):
+def _partial(graph, config, message):
+    """A failed run still returns whatever the agents had already finished."""
+
+    try:
+
+        values = graph.get_state(config).values
+
+    except Exception:
+
+        values = {}
+
+    return TeamResult(plan=values.get("plan", []), findings=values.get("findings", []), error=message)
+
+
+def _invoke(graph, payload, thread_id, recursion_limit, callbacks, on_progress=None):
 
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": recursion_limit}
 
@@ -258,13 +317,21 @@ def _invoke(graph, payload, thread_id, recursion_limit, callbacks):
 
     try:
 
-        state = graph.invoke(payload, config)
+        if on_progress:
 
-        return _result(graph, config, state)
+            for state in graph.stream(payload, config, stream_mode="values"):
+
+                on_progress(state)
+
+        else:
+
+            graph.invoke(payload, config)
+
+        return _result(graph, config, None)
 
     except GraphRecursionError:
 
-        return TeamResult(error="The team took too many steps without finishing.")
+        return _partial(graph, config, "The team took too many steps without finishing.")
 
     except Exception as error:
 
@@ -272,20 +339,61 @@ def _invoke(graph, payload, thread_id, recursion_limit, callbacks):
 
         if "rate" in text.lower() and "limit" in text.lower():
 
-            return TeamResult(error="The Groq rate limit was reached. Wait a minute and try again.")
+            return _partial(graph, config, "The Groq rate limit was reached. Wait a minute and try again.")
 
-        return TeamResult(error=f"The team hit an error: {text[:300]}")
+        return _partial(graph, config, f"The team hit an error: {text[:300]}")
 
 
-def run_team(graph, question, thread_id, recursion_limit=30, callbacks=None):
+def run_team(graph, question, thread_id, recursion_limit=30, callbacks=None, on_progress=None):
     """Start the team on a question. Never raises."""
 
-    payload = {"question": question, "plan": [], "step": 0, "findings": [], "report": ""}
+    payload = {"question": question, "plan": [], "step": 0, "findings": [], "report": "",
+               "report_error": ""}
 
-    return _invoke(graph, payload, thread_id, recursion_limit, callbacks)
+    return _invoke(graph, payload, thread_id, recursion_limit, callbacks, on_progress)
 
 
-def resume_team(graph, thread_id, approved, recursion_limit=30, callbacks=None):
+def resume_team(graph, thread_id, approved, recursion_limit=30, callbacks=None, on_progress=None):
     """Continue after the user approved or rejected the modeling step."""
 
-    return _invoke(graph, Command(resume={"approved": bool(approved)}), thread_id, recursion_limit, callbacks)
+    return _invoke(graph, Command(resume={"approved": bool(approved)}), thread_id, recursion_limit,
+                   callbacks, on_progress)
+
+
+def agent_statuses(plan, findings, report="", report_error="", waiting=False, error="", running=False):
+    """One honest status per agent, worked out from what has actually happened."""
+
+    statuses = {"planner": "Completed" if plan else ("Failed" if error else "Running" if running else "Pending")}
+
+    next_agent = plan[len(findings)]["agent"] if len(findings) < len(plan) else None
+
+    for agent in AGENTS:
+
+        planned = sum(step["agent"] == agent for step in plan)
+        mine = [f["status"] for f in findings if f["agent"] == agent]
+
+        if plan and not planned:
+            status = "Not needed"
+        elif "failed" in mine:
+            status = "Failed"
+        elif waiting and next_agent == agent:
+            status = "Waiting for Approval"
+        elif running and next_agent == agent:
+            status = "Running"
+        elif planned and len(mine) == planned:
+            status = "Rejected" if all(m == "skipped" for m in mine) else "Completed"
+        elif error and next_agent == agent:
+            status = "Failed"
+        else:
+            status = "Pending"
+
+        statuses[agent] = status
+
+    if report_error or (error and plan and next_agent is None):
+        statuses["reporter"] = "Failed"
+    elif report:
+        statuses["reporter"] = "Completed"
+    else:
+        statuses["reporter"] = "Running" if running and plan and next_agent is None else "Pending"
+
+    return statuses

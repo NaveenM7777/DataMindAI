@@ -38,16 +38,11 @@ apply_theme()
 with st.sidebar:
 
     st.markdown(
-        "<h2 style='text-align:center;'>🧠 DataMind AI</h2>",
+        '<div class="dm-brand"><div class="dm-logo">🧠</div>'
+        '<div class="dm-name">DataMind AI</div>'
+        '<div class="dm-version">Version 1.0</div></div>',
         unsafe_allow_html=True
     )
-
-    st.markdown(
-        "<p style='text-align:center; opacity:0.6;'>Version 1.0</p>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown("---")
 
     selected = option_menu(
 
@@ -69,21 +64,20 @@ with st.sidebar:
         default_index=0,
 
         styles={
-            "container": {"padding": "5px", "background-color": "transparent"},
-            "icon": {"color": "#00f5d4", "font-size": "18px"},
+            "container": {"padding": "4px", "background-color": "transparent"},
+            "icon": {"color": "#5eead4", "font-size": "17px"},
             "nav-link": {
                 "font-size": "15px",
                 "text-align": "left",
-                "margin": "4px",
-                "border-radius": "10px",
-                "color": "#e6e6f0",
-                "--hover-color": "rgba(0, 245, 212, 0.1)"
+                "margin": "5px 2px",
+                "border-radius": "9px",
+                "color": "#e5ecf8",
+                "--hover-color": "#16213f"
             },
             "nav-link-selected": {
-                "background": "linear-gradient(135deg, #00f5d4, #7b2ff7)",
-                "color": "#05050a",
-                "font-weight": "600",
-                "box-shadow": "0 0 14px rgba(0, 245, 212, 0.5)"
+                "background": "linear-gradient(120deg, #1d4ed8, #7c3aed)",
+                "color": "#ffffff",
+                "font-weight": "600"
             },
         }
     )
@@ -92,7 +86,7 @@ with st.sidebar:
 # HOME
 # ==========================================================
 
-show_home()
+home_slot = st.container()
 
 logger.info("DataMind AI Started Successfully")
 
@@ -101,6 +95,10 @@ logger.info("DataMind AI Started Successfully")
 # ==========================================================
 
 df = upload_dataset()
+
+# full feature cards before an upload, folded away once you are working
+with home_slot:
+    show_home(compact=df is not None)
 
 # ==========================================================
 # ROUTE TO SELECTED SECTION

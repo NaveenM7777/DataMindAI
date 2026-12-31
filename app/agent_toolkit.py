@@ -21,6 +21,8 @@ import pandas as pd
 from langchain_core.tools import StructuredTool
 from sklearn.model_selection import train_test_split
 
+from app.model_compare import compare_models, comparison_text
+from app.preprocessing_ops import numeric_columns, outlier_bounds
 from app.guardrails import pii_types_for_column, redact_pii, scan_dataframe_for_pii
 from app.leakage import find_id_like_columns, single_feature_scan
 from app.ml_pipeline import detect_problem_type, prepare_features, prepare_target
@@ -61,7 +63,7 @@ def _guarded(function):
     return wrapper
 
 
-def build_tools(df, session=None, rag_search=None):
+def build_tools(df, session=None, rag_search=None, compare=False):
 
     session = session if session is not None else {}
 
@@ -269,6 +271,9 @@ def build_tools(df, session=None, rag_search=None):
             f"Baseline ({baseline['label']}): {baseline['value']:.3f}.",
         ]
 
+        compared = result_df.drop(columns=["Rank", "Training Time (s)"], errors="ignore")
+        lines.append("All models compared:\n" + compared.to_string(index=False))
+
         if ids:
 
             lines.append(f"Excluded ID-like columns: {', '.join(ids)}.")
@@ -288,6 +293,23 @@ def build_tools(df, session=None, rag_search=None):
         )
 
         return "\n".join(lines)
+
+    # ------------------------------------------------------------------
+    def find_outliers() -> str:
+        """Count outliers (IQR rule) in every numeric column."""
+
+        lines = []
+
+        for col in numeric_columns(df):
+
+            low, high = outlier_bounds(df[col], "IQR")
+            count = int(((df[col] < low) | (df[col] > high)).sum())
+
+            if count:
+
+                lines.append(f"- {col}: {count} values outside [{low:.3g}, {high:.3g}]")
+
+        return "\n".join(lines) or "No outliers found by the IQR rule."
 
     # ------------------------------------------------------------------
     def predict_with_trained_model(values: dict) -> str:
@@ -325,12 +347,42 @@ def build_tools(df, session=None, rag_search=None):
         return "\n".join(lines)
 
     # ------------------------------------------------------------------
+    # The Analyst Team's version of train_models: several models, full metrics.
+    # Every result is also logged, so the Reporter and the page get real numbers.
+    comparison_log = []
+
+    def compare_and_train(target: str) -> str:
+        """Train and compare several models to predict `target`, next to a
+        baseline. ID-like and leaking columns are excluded automatically.
+        `target` must be an exact column name; ask the user if it is unclear."""
+
+        if target not in df.columns:
+
+            return _column_error(df, target)
+
+        try:
+
+            comparison = compare_models(df, target)
+
+        except ValueError as error:
+
+            return str(error)
+
+        comparison_log.append(comparison)
+
+        return comparison_text(comparison)
+
+    # ------------------------------------------------------------------
     tools = [
         StructuredTool.from_function(_guarded(dataset_overview)),
         StructuredTool.from_function(_guarded(column_details)),
         StructuredTool.from_function(_guarded(top_correlations)),
         StructuredTool.from_function(_guarded(check_target_leakage)),
-        StructuredTool.from_function(_guarded(train_models)),
+        StructuredTool.from_function(_guarded(find_outliers)),
+        StructuredTool.from_function(
+            _guarded(compare_and_train), name="train_models",
+            metadata={"comparison_log": comparison_log},
+        ) if compare else StructuredTool.from_function(_guarded(train_models)),
         StructuredTool.from_function(_guarded(predict_with_trained_model)),
     ]
 

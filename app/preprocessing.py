@@ -1,11 +1,56 @@
 import streamlit as st
 import pandas as pd
 
+from app import preprocessing_ops as ops
+from app.leakage import find_id_like_columns
+
 from app.data_flow import (
     start_preprocessing,
     commit_preprocessing,
     reset_preprocessing,
 )
+
+
+MAX_UNDO = 5
+
+
+def _apply(current, result, section="top"):
+    """Save an operation's result, remember the previous data, and refresh the page."""
+
+    new_df, done, skipped = result
+
+    if done:
+
+        history = st.session_state.setdefault("pp_undo", [])
+        history.append(current.copy())
+        del history[:-MAX_UNDO]
+        commit_preprocessing(st.session_state, new_df)
+
+    added = list(new_df.columns.difference(current.columns))
+    st.session_state["pp_message"] = (section, done, skipped, added)
+
+    st.rerun()
+
+
+def _show_message(section="top"):
+
+    if st.session_state.get("pp_message", (None,))[0] != section:
+
+        return
+
+    _, done, skipped, added = st.session_state.pop("pp_message")
+
+    if done:
+
+        st.success("Processed: " + ", ".join(map(str, done)))
+
+    if added:
+
+        st.info("New columns: " + ", ".join(map(str, added)))
+
+    for column, reason in skipped:
+
+        st.warning(f"Skipped {column}: {reason}")
 
 
 # ==========================================================
@@ -24,11 +69,23 @@ def show_preprocessing(df):
 
     st.title("🧹 Data Preprocessing")
 
-    if st.button("Reset all preprocessing", key="pp_reset"):
+    reset_col, undo_col = st.columns(2)
+
+    if reset_col.button("Reset all preprocessing", key="pp_reset"):
 
         reset_preprocessing(st.session_state)
+        st.session_state.pop("pp_undo", None)
 
         st.rerun()
+
+    if undo_col.button("Undo last step", key="pp_undo_button",
+                       disabled=not st.session_state.get("pp_undo")):
+
+        commit_preprocessing(st.session_state, st.session_state["pp_undo"].pop())
+
+        st.rerun()
+
+    _show_message()
 
     st.markdown("---")
 
@@ -108,6 +165,8 @@ def show_preprocessing(df):
 
         if st.button("Apply Missing Value Handling"):
 
+            processed_df = processed_df.copy()
+
             if strategy == "Drop Missing Rows":
 
                 processed_df = processed_df.dropna()
@@ -150,9 +209,15 @@ def show_preprocessing(df):
 
                     processed_df[col] = processed_df[col].fillna(
 
-                        processed_df[col].mode()[0]
+                        processed_df[col].mode().iloc[0]
 
                     )
+
+            if not processed_df.equals(st.session_state["pp_df"]):
+
+                st.session_state.setdefault("pp_undo", []).append(st.session_state["pp_df"].copy())
+
+            commit_preprocessing(st.session_state, processed_df)
 
             st.success("Missing Value Handling Completed")
 
@@ -161,247 +226,121 @@ def show_preprocessing(df):
                 width="stretch"
             )
 
+        st.markdown("**Or choose columns and a strategy**")
+
+        columns = st.multiselect(
+            "Columns to impute", processed_df.columns[processed_df.isnull().any()].tolist(),
+            key="pp_impute_cols")
+        how = st.selectbox("Imputation strategy", ops.IMPUTE_STRATEGIES, key="pp_impute_how")
+        constant = st.text_input("Constant value", key="pp_constant") if how == "Constant" else None
+
+        if st.button("Impute selected columns", key="pp_impute"):
+
+            if columns:
+                _apply(processed_df, ops.impute(processed_df, columns, how, constant))
+            else:
+                st.warning("Select at least one column.")
+
     # ======================================================
-    # STOP HERE
-    # ======================================================
-    # ======================================================
-    # Duplicate Removal
+    # Duplicate rows and columns
     # ======================================================
 
     st.markdown("---")
-
     st.subheader("Duplicate Removal")
 
-    duplicate_count = processed_df.duplicated().sum()
-
-    st.write(f"Duplicate Rows Found : {duplicate_count}")
+    st.write(f"Duplicate Rows Found : {processed_df.duplicated().sum()}")
 
     if st.button("Remove Duplicate Rows"):
 
-        processed_df = processed_df.drop_duplicates()
+        _apply(processed_df, (processed_df.drop_duplicates(), ["duplicate rows removed"], []))
 
-        st.success("Duplicate Rows Removed")
+    repeated = ops.duplicate_columns(processed_df)
 
-        st.write(
-            "Remaining Rows :",
-            len(processed_df)
-        )
+    if repeated:
+
+        columns = st.multiselect("Duplicate columns to drop", repeated, default=repeated,
+                                 key="pp_dup_cols")
+
+        if st.button("Drop selected columns", key="pp_drop_dups") and columns:
+
+            _apply(processed_df, (processed_df.drop(columns=columns), columns, []))
 
     # ======================================================
     # Data Type Conversion
     # ======================================================
 
     st.markdown("---")
-
     st.subheader("Data Type Conversion")
 
-    selected_column = st.selectbox(
-
-        "Select Column",
-
-        processed_df.columns,
-
-        key="datatype"
-
-    )
-
-    new_type = st.selectbox(
-
-        "Convert To",
-
-        [
-
-            "int",
-
-            "float",
-
-            "string"
-
-        ],
-
-        key="datatype_type"
-
-    )
+    columns = st.multiselect("Columns to convert", processed_df.columns.tolist(), key="pp_type_cols")
+    new_type = st.selectbox("Convert To", ["int", "float", "string"], key="datatype_type")
 
     if st.button("Convert Data Type"):
 
-        try:
-
-            if new_type == "int":
-
-                processed_df[selected_column] = processed_df[
-                    selected_column
-                ].astype(int)
-
-            elif new_type == "float":
-
-                processed_df[selected_column] = processed_df[
-                    selected_column
-                ].astype(float)
-
-            else:
-
-                processed_df[selected_column] = processed_df[
-                    selected_column
-                ].astype(str)
-
-            st.success("Data Type Converted Successfully")
-
-        except Exception as e:
-
-            st.error(e)
+        if columns:
+            _apply(processed_df, ops.convert_types(processed_df, columns, new_type))
+        else:
+            st.warning("Select at least one column.")
 
     # ======================================================
     # Encoding
     # ======================================================
 
     st.markdown("---")
-
     st.subheader("Encoding")
 
-    categorical_columns = processed_df.select_dtypes(
-        include="object"
-    ).columns
+    categorical = ops.categorical_columns(processed_df)
 
-    if len(categorical_columns) > 0:
+    if categorical:
 
-        encoding_method = st.radio(
-
-            "Encoding Method",
-
-            [
-
-                "Label Encoding",
-
-                "One Hot Encoding"
-
-            ]
-
-        )
-
-        encoding_column = st.selectbox(
-
-            "Select Column",
-
-            categorical_columns,
-
-            key="encoding"
-
-        )
+        columns = st.multiselect("Categorical columns", categorical, key="pp_encode_cols")
+        method = st.radio("Encoding Method", ops.ENCODING_METHODS, key="pp_encode_method")
+        st.caption("Encoded columns leave this list, so they cannot be encoded twice. "
+                   "Do not encode your target column unless you want numeric labels.")
 
         if st.button("Apply Encoding"):
 
-            if encoding_method == "Label Encoding":
-
-                from sklearn.preprocessing import LabelEncoder
-
-                encoder = LabelEncoder()
-
-                processed_df[encoding_column] = encoder.fit_transform(
-
-                    processed_df[encoding_column]
-
-                )
-
+            if columns:
+                _apply(processed_df, ops.encode(processed_df, columns, method), "encoding")
             else:
+                st.warning("Select at least one column.")
 
-                processed_df = pd.get_dummies(
-
-                    processed_df,
-
-                    columns=[encoding_column],
-
-                    drop_first=True
-
-                )
-
-            st.success("Encoding Applied Successfully")
-
-            st.dataframe(
-
-                processed_df.head(),
-
-                width="stretch"
-
-            )
+        st.caption('Missing values are encoded as a "Missing" category.')
 
     else:
 
         st.info("No Categorical Columns Available.")
 
-    # ======================================================
-    # STOP HERE
-    # ======================================================    
+    _show_message("encoding")
+
     # ======================================================
     # Feature Scaling
     # ======================================================
 
     st.markdown("---")
-
     st.subheader("Feature Scaling")
 
-    numeric_columns = processed_df.select_dtypes(
-        include="number"
-    ).columns
+    target = st.selectbox(
+        "Target column (kept out of scaling)", ["(none)"] + processed_df.columns.tolist(),
+        key="pp_target")
 
-    if len(numeric_columns) > 0:
+    ids = {name for name, _ in find_id_like_columns(processed_df)}
+    scalable = [c for c in ops.numeric_columns(processed_df) if c != target and c not in ids]
 
-        scaling_column = st.selectbox(
+    if scalable:
 
-            "Select Numeric Column",
-
-            numeric_columns,
-
-            key="scaling_column"
-
-        )
-
-        scaling_method = st.selectbox(
-
-            "Scaling Method",
-
-            [
-
-                "StandardScaler",
-
-                "MinMaxScaler"
-
-            ],
-
-            key="scaling_method"
-
-        )
+        columns = st.multiselect("Numeric columns to scale", scalable, key="pp_scale_cols")
+        method = st.selectbox("Scaling Method", list(ops.SCALERS), key="scaling_method")
+        st.caption("This scales using all rows. For a fair test score, leave it off and use "
+                   "'Scale numeric features' on the Machine Learning page, which fits on "
+                   "training rows only.")
 
         if st.button("Apply Scaling"):
 
-            from sklearn.preprocessing import (
-                StandardScaler,
-                MinMaxScaler
-            )
-
-            if scaling_method == "StandardScaler":
-
-                scaler = StandardScaler()
-
+            if columns:
+                _apply(processed_df, ops.scale(processed_df, columns, method))
             else:
-
-                scaler = MinMaxScaler()
-
-            processed_df[[scaling_column]] = scaler.fit_transform(
-
-                processed_df[[scaling_column]]
-
-            )
-
-            st.success("Scaling Applied Successfully")
-
-            st.dataframe(
-
-                processed_df.head(),
-
-                width="stretch"
-
-            )
+                st.warning("Select at least one column.")
 
     else:
 

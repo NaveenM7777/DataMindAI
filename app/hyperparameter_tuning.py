@@ -4,6 +4,8 @@ import time
 
 from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
 
+from app.model_wrappers import LabelEncodedClassifier
+
 
 # ==========================================================
 # Parameter Grids — one per model type
@@ -134,7 +136,9 @@ def tune_hyperparameters(
 
     # A wrapped model (e.g. XGBoost with text labels) keeps its real
     # parameters inside `estimator`, so the grid names need a prefix.
-    wrapped = hasattr(model, "estimator") and not hasattr(model, "get_booster")
+    # Check the class, not hasattr(model, "estimator"): AdaBoost, Random Forest
+    # and Extra Trees also have an `estimator` attribute (their sub-model).
+    wrapped = isinstance(model, LabelEncodedClassifier)
 
     if wrapped:
         param_grid = {f"estimator__{k}": v for k, v in param_grid.items()}

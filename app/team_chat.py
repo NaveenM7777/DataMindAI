@@ -5,11 +5,19 @@ Analyst Team page: planner, explorer, modeler and reporter agents working togeth
 import json
 import uuid
 
+import pandas as pd
 import streamlit as st
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent_chat import _privacy_panel
-from app.agent_team import EXPLORER_TOOLS, MODELER_TOOLS, build_team, resume_team, run_team
+from app.agent_team import (
+    EXPLORER_TOOLS,
+    MODELER_TOOLS,
+    agent_statuses,
+    build_team,
+    resume_team,
+    run_team,
+)
 from app.agent_toolkit import build_tools
 from app.guardrails import RateLimiter, check_user_input
 from app.llm_client import get_chat_model, get_fallback_chat_models
@@ -21,6 +29,58 @@ MAX_RUNS = 3
 WINDOW_SECONDS = 300
 
 EXAMPLE = "Analyse this dataset and tell me whether <target column> can be predicted reliably."
+
+
+ICONS = {"Pending": "⚪", "Running": "🔵", "Waiting for Approval": "🟡", "Completed": "🟢",
+         "Failed": "🔴", "Rejected": "⏭️", "Not needed": "➖"}
+
+
+def _draw_statuses(slot, statuses):
+
+    with slot.container():
+
+        for column, (agent, status) in zip(st.columns(4), statuses.items()):
+
+            with column.container(border=True):
+
+                st.markdown(f"**{agent.title()}**")
+                st.caption(f"{ICONS[status]} {status}")
+
+
+def _progress(slot):
+    """Redraws the status cards while the team is working."""
+
+    def update(state):
+
+        _draw_statuses(slot, agent_statuses(
+            state.get("plan", []), state.get("findings", []), state.get("report", ""),
+            state.get("report_error", ""), running=True))
+
+    return update
+
+
+def _show_comparison(comparison):
+    """The measured results, shown directly so they do not depend on the AI's wording."""
+
+    st.markdown(f"#### Model comparison: {comparison['target']}")
+    st.dataframe(pd.DataFrame(comparison["rows"]), width="stretch", hide_index=True)
+
+    if comparison["best"]:
+
+        st.success(f"Best model by {comparison['rule']}: {comparison['best']}")
+
+    for note in comparison["warnings"]:
+
+        st.warning(note)
+
+    for name, reason in comparison["failed"]:
+
+        st.error(f"{name} failed: {reason}")
+
+    if comparison["excluded"]:
+
+        st.caption("Left out of training: " + ", ".join(
+            f"{name} ({reason})" for name, reason in comparison["excluded"]))
 
 
 def _show_result(result):
@@ -44,6 +104,12 @@ def _show_result(result):
             for step in finding["steps"]:
 
                 st.markdown(f"`{step['tool']}` " + json.dumps(step["args"]))
+
+    for finding in result.findings:
+
+        for comparison in finding.get("comparisons", []):
+
+            _show_comparison(comparison)
 
     if result.report:
 
@@ -73,20 +139,20 @@ def show_team_chat(df):
 
     _privacy_panel(df)
 
-    tools = build_tools(df, st.session_state)
+    tools = build_tools(df, st.session_state, compare=True)
 
     with st.expander("Who can do what"):
 
+        st.markdown("- **planner**: splits your request into steps (no tools)")
         st.markdown("- **explorer**: " + ", ".join(sorted(EXPLORER_TOOLS)))
         st.markdown("- **modeler**: " + ", ".join(sorted(MODELER_TOOLS)) + " (needs your approval)")
-        st.markdown("- **planner** and **reporter**: no tools, they only plan and write")
+        st.markdown("- **reporter**: writes the final report from the findings (no tools)")
 
     try:
 
         graph = build_team(
             get_chat_model(), tools, st.session_state["team_checkpointer"],
             fallbacks=get_fallback_chat_models(),
-            callbacks=[UsageCallback(usage_tracker, LLM_MODEL)],
         )
 
         model_error = ""
@@ -99,6 +165,14 @@ def show_team_chat(df):
     result = st.session_state["team_result"]
 
     pending = bool(result and result.awaiting_approval)
+
+    status_slot = st.empty()
+
+    if result is not None:
+
+        _draw_statuses(status_slot, agent_statuses(
+            result.plan, result.findings, result.report, result.report_error,
+            waiting=pending, error=result.error))
 
     goal = st.text_area("What should the team analyse?", key="team_goal", placeholder=EXAMPLE, height=90)
 
@@ -133,6 +207,7 @@ def show_team_chat(df):
                 st.session_state["team_result"] = run_team(
                     graph, clean, st.session_state["team_thread_id"],
                     callbacks=[UsageCallback(usage_tracker, LLM_MODEL)],
+                    on_progress=_progress(status_slot),
                 )
 
             st.rerun()
@@ -176,6 +251,7 @@ def show_team_chat(df):
                     st.session_state["team_result"] = resume_team(
                         graph, st.session_state["team_thread_id"], decision,
                         callbacks=[UsageCallback(usage_tracker, LLM_MODEL)],
+                        on_progress=_progress(status_slot),
                     )
 
                 st.rerun()

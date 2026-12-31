@@ -4,6 +4,8 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 
+from app.preprocessing_ops import treat_outliers
+
 
 def _log_action(message):
     """Add an entry to the feature engineering history log."""
@@ -76,6 +78,9 @@ def show_feature_engineering(df):
 
             try:
 
+                if new_col_name in working_df.columns:
+                    raise ValueError(f"'{new_col_name}' already exists. Choose another name.")
+
                 if creation_type == "Add Columns":
                     working_df[new_col_name] = working_df[col1] + working_df[col2]
 
@@ -102,49 +107,41 @@ def show_feature_engineering(df):
 
     else:
 
-        col = st.selectbox("Select Column", numeric_cols, key="fe_col_single")
+        cols = st.multiselect("Select Columns", numeric_cols, key="fe_cols_single")
 
-        suffix_map = {
-            "Log Transform": "log",
-            "Square": "sq",
-            "Cube": "cube",
-            "Square Root": "sqrt"
+        transforms = {
+            "Log Transform": ("log", lambda x: np.log1p(x.clip(lower=0))),
+            "Square": ("sq", lambda x: x ** 2),
+            "Cube": ("cube", lambda x: x ** 3),
+            "Square Root": ("sqrt", lambda x: np.sqrt(x.clip(lower=0))),
         }
 
-        new_col_name = st.text_input(
-            "New Column Name",
-            value=f"{col}_{suffix_map[creation_type]}",
-            key="fe_new_col_name_single"
-        )
+        suffix, transform = transforms[creation_type]
 
         if st.button("Apply", key="fe_apply_single"):
 
-            try:
+            new_names = [f"{c}_{suffix}" for c in cols]
+            existing = [n for n in new_names if n in working_df.columns]
 
-                if creation_type == "Log Transform":
-                    # log1p handles zero values safely; negative values become NaN
-                    working_df[new_col_name] = np.log1p(working_df[col].clip(lower=0))
+            if not cols:
 
-                elif creation_type == "Square":
-                    working_df[new_col_name] = working_df[col] ** 2
+                st.warning("Select at least one column.")
 
-                elif creation_type == "Cube":
-                    working_df[new_col_name] = working_df[col] ** 3
+            elif existing:
 
-                elif creation_type == "Square Root":
-                    working_df[new_col_name] = np.sqrt(working_df[col].clip(lower=0))
+                st.warning(f"These features already exist: {', '.join(existing)}")
+
+            else:
+
+                for source, name in zip(cols, new_names):
+
+                    working_df[name] = transform(working_df[source])
 
                 st.session_state["fe_df"] = working_df
 
-                _log_action(f"✓ Created **{new_col_name}** ({creation_type} of {col})")
-
-                st.success(f"Column '{new_col_name}' created.")
+                _log_action(f"✓ Created {', '.join(new_names)} ({creation_type})")
 
                 st.rerun()
-
-            except Exception as e:
-
-                st.error(f"❌ Operation failed: {e}")
 
     # =====================================================
     # MODULE 2 — Feature Selection
@@ -341,7 +338,8 @@ def show_feature_engineering(df):
 
     else:
 
-        outlier_col = st.selectbox("Select Numeric Column", numeric_cols_current, key="fe_outlier_col")
+        outlier_cols = st.multiselect(
+            "Select Numeric Columns", numeric_cols_current, key="fe_outlier_cols")
 
         method = st.radio("Detection Method", ["IQR", "Z-score"], horizontal=True, key="fe_outlier_method")
 
@@ -349,57 +347,23 @@ def show_feature_engineering(df):
 
         if st.button("Apply", key="fe_apply_outlier"):
 
-            try:
+            new_df, done, skipped = treat_outliers(working_df, outlier_cols, method, action)
 
-                series = working_df[outlier_col]
+            for name, reason in skipped:
 
-                if method == "IQR":
+                st.warning(f"Skipped {name}: {reason}")
 
-                    Q1 = series.quantile(0.25)
-                    Q3 = series.quantile(0.75)
-                    IQR = Q3 - Q1
+            if not outlier_cols:
 
-                    lower_bound = Q1 - 1.5 * IQR
-                    upper_bound = Q3 + 1.5 * IQR
+                st.warning("Select at least one column.")
 
-                else:  # Z-score
+            elif done:
 
-                    mean = series.mean()
-                    std = series.std()
+                st.session_state["fe_df"] = new_df
 
-                    lower_bound = mean - 3 * std
-                    upper_bound = mean + 3 * std
+                _log_action(f"✓ {action} outliers ({method}) in: {', '.join(done)}")
 
-                outlier_mask = (series < lower_bound) | (series > upper_bound)
-                outlier_count = int(outlier_mask.sum())
-
-                if outlier_count == 0:
-
-                    st.info(f"No outliers detected in '{outlier_col}' using {method}.")
-
-                else:
-
-                    if action == "Remove":
-
-                        working_df = working_df.loc[~outlier_mask].reset_index(drop=True)
-
-                        _log_action(f"✓ Removed {outlier_count} outliers from '{outlier_col}' ({method})")
-
-                    else:  # Cap
-
-                        working_df[outlier_col] = series.clip(lower=lower_bound, upper=upper_bound)
-
-                        _log_action(f"✓ Capped {outlier_count} outliers in '{outlier_col}' ({method})")
-
-                    st.session_state["fe_df"] = working_df
-
-                    st.success(f"{action}d {outlier_count} outlier(s) in '{outlier_col}'.")
-
-                    st.rerun()
-
-            except Exception as e:
-
-                st.error(f"❌ Operation failed: {e}")
+                st.rerun()
 
     # =====================================================
     # MODULE 4 — Date Feature Engineering

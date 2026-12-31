@@ -1,3 +1,5 @@
+from app.preprocessing_ops import SCALERS
+from app.prediction_utils import compute_baseline
 import streamlit as st
 import pandas as pd
 import pickle
@@ -207,6 +209,12 @@ def show_ml(df):
 
     st.markdown("---")
 
+    scaling = st.selectbox(
+        "Scale numeric features (fitted on training rows only)",
+        ["None", "StandardScaler", "MinMaxScaler", "RobustScaler"],
+        key="ml_scaling"
+    )
+
     if st.button("Train Models"):
 
         if len(X) < 5:
@@ -223,6 +231,21 @@ def show_ml(df):
             test_size=test_size,
             random_state=int(random_state)
         )
+
+        scaler_info = None
+
+        # true numbers only: one-hot columns are left as they are
+        scale_cols = [c for c in prepared["numeric_cols"] if c in X_train.columns]
+
+        if scaling != "None" and scale_cols:
+
+            scaler = SCALERS[scaling]().fit(X_train[scale_cols])
+
+            X_train, X_test = X_train.copy(), X_test.copy()
+            X_train[scale_cols] = scaler.transform(X_train[scale_cols])
+            X_test[scale_cols] = scaler.transform(X_test[scale_cols])
+
+            scaler_info = {"columns": scale_cols, "scaler": scaler}
 
         with st.spinner("Training Models..."):
 
@@ -272,6 +295,11 @@ def show_ml(df):
             target=target,
             problem_type=problem_type
         )
+
+        # the Prediction page and API must scale new rows the same way
+        if scaler_info:
+
+            st.session_state["ml_meta"]["scaler"] = scaler_info
 
         st.session_state.pop("pred_result", None)
 
@@ -358,6 +386,11 @@ def show_ml(df):
         st.markdown("---")
 
         st.subheader("Model Evaluation")
+
+        baseline = compute_baseline(problem_type, y_train, y_test)
+
+        st.info(f"Baseline ({baseline['label']}): {baseline['value']:.3f}. "
+                "A useful model should clearly beat this.")
 
         if problem_type == "Classification":
 

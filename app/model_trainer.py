@@ -47,6 +47,7 @@ from sklearn.svm import SVR
 
 from sklearn.metrics import (
     accuracy_score,
+    roc_auc_score,
     precision_score,
     recall_score,
     f1_score,
@@ -269,6 +270,26 @@ def get_models(problem_type, training_mode):
 # Train All Models
 # ==========================================================
 
+def _roc_auc(model, X_test, y_test):
+    """ROC-AUC (weighted one-vs-rest for 3+ classes). NaN when it cannot be computed."""
+
+    try:
+
+        scores = model.predict_proba(X_test)
+
+        if scores.shape[1] == 2:
+
+            return round(float(roc_auc_score(y_test, scores[:, 1])), 4)
+
+        return round(float(roc_auc_score(
+            y_test, scores, multi_class="ovr", average="weighted", labels=model.classes_
+        )), 4)
+
+    except Exception:
+
+        return float("nan")
+
+
 def train_all_models(
     X_train,
     X_test,
@@ -373,6 +394,8 @@ def train_all_models(
                         f1,
                         4
                     ),
+
+                    "ROC-AUC": _roc_auc(model, X_test, y_test),
 
                     "Training Time (s)": training_time
 

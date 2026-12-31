@@ -1,126 +1,72 @@
+"""One place for the look of every page: colours, type, cards, inputs and charts."""
+
+import matplotlib
 import streamlit as st
+
+CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --navy: #0a1020; --panel: #121a30; --line: #243152; --text: #e5ecf8; --muted: #9aa8c4;
+  --cyan: #22d3ee; --teal: #2dd4bf; --blue: #3b82f6; --purple: #8b5cf6;
+}
+html, body, .stApp, .stMarkdown, button, input, textarea { font-family: 'Inter', sans-serif; }
+.stApp { background: radial-gradient(900px 500px at 85% -10%, #1a2350 0%, var(--navy) 60%); color: var(--text); }
+h1, h2, h3 { font-family: 'Sora', sans-serif !important; letter-spacing: -0.01em; }
+h1 { font-size: 2.1rem !important; }
+h2 { font-size: 1.5rem !important; }
+h3 { font-size: 1.2rem !important; }
+
+div[data-testid="stMetric"], div[data-testid="stExpander"] details {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+}
+div[data-testid="stMetric"] { padding: 12px 16px; border-top: 2px solid var(--cyan); }
+div[data-testid="stDataFrame"] { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+div[data-testid="stChatMessage"] { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+
+.stButton > button, .stDownloadButton > button {
+  background: linear-gradient(120deg, #2563eb, #7c3aed); color: #fff; font-weight: 600;
+  border: 1px solid transparent; border-radius: 9px;
+}
+.stButton > button:hover, .stDownloadButton > button:hover { border-color: var(--cyan); color: #fff; }
+.stButton > button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.stButton > button:disabled { background: var(--panel); color: var(--muted); }
+div[data-baseweb="select"] > div, .stTextInput input, .stNumberInput input, .stTextArea textarea {
+  background: var(--panel) !important; border-color: var(--line) !important;
+}
+span[data-baseweb="tag"] { background: #1d4ed8 !important; }
+
+section[data-testid="stSidebar"] { background: #070b17; border-right: 1px solid var(--line); }
+.dm-brand { text-align: center; padding: 4px 0 14px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.dm-brand .dm-logo { font-size: 2.2rem; }
+.dm-brand .dm-name { font: 700 1.35rem 'Sora', sans-serif;
+  background: linear-gradient(90deg, var(--teal), var(--cyan), var(--purple));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.dm-brand .dm-version { display: inline-block; margin-top: 4px; padding: 1px 10px; font-size: .75rem;
+  color: var(--muted); border: 1px solid var(--line); border-radius: 99px; }
+
+.dm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 8px 0 18px; }
+.dm-card { background: linear-gradient(150deg, #151f3a, #10172b); border: 1px solid var(--line);
+  border-radius: 14px; padding: 16px 18px; transition: border-color .2s, transform .2s; }
+.dm-card:hover { border-color: var(--cyan); transform: translateY(-2px); }
+.dm-card .dm-title { font: 600 1rem 'Sora', sans-serif; margin: 0 0 6px; }
+.dm-card .dm-text { color: var(--muted); font-size: .88rem; line-height: 1.5; }
+@media (max-width: 1000px) { .dm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .dm-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .dm-card { transition: none; } .dm-card:hover { transform: none; } }
+</style>
+"""
 
 
 def apply_theme():
 
-    st.markdown("""
-        <style>
+    st.markdown(CSS, unsafe_allow_html=True)
 
-        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;700&display=swap');
-
-        html, body, [class*="css"] {
-            font-family: 'Poppins', sans-serif;
-        }
-
-        /* ---- App background ---- */
-        .stApp {
-            background: radial-gradient(circle at 20% 20%, #1a1a2e 0%, #0d0d17 45%, #05050a 100%);
-            color: #e6e6f0;
-        }
-
-        /* ---- Headings ---- */
-        h1, h2, h3 {
-            font-family: 'Space Grotesk', sans-serif !important;
-            color: #ffffff !important;
-            text-shadow: 0 0 12px rgba(0, 255, 200, 0.25);
-        }
-
-        h1 {
-            background: linear-gradient(90deg, #00f5d4, #7b2ff7, #00c2ff);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-size: 200% auto;
-            animation: shimmer 6s linear infinite;
-        }
-
-        @keyframes shimmer {
-            0% { background-position: 0% center; }
-            100% { background-position: 200% center; }
-        }
-
-        /* ---- Fade-in animation for main content ---- */
-        .main .block-container {
-            animation: fadeSlideIn 0.6s ease-out;
-        }
-
-        @keyframes fadeSlideIn {
-            0% { opacity: 0; transform: translateY(14px); }
-            100% { opacity: 1; transform: translateY(0); }
-        }
-
-        /* ---- Cards / containers ---- */
-        div[data-testid="stMetric"], .stDataFrame, .stAlert, div[data-testid="stExpander"] {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(0, 245, 212, 0.15);
-            border-radius: 14px;
-            padding: 6px;
-            box-shadow: 0 0 18px rgba(0, 245, 212, 0.06);
-            transition: all 0.3s ease;
-        }
-
-        div[data-testid="stMetric"]:hover {
-            box-shadow: 0 0 22px rgba(0, 245, 212, 0.35);
-            border: 1px solid rgba(0, 245, 212, 0.5);
-            transform: translateY(-2px);
-        }
-
-        /* ---- Buttons ---- */
-        .stButton > button, .stDownloadButton > button {
-            background: linear-gradient(135deg, #00f5d4, #7b2ff7);
-            color: #05050a;
-            font-weight: 600;
-            border: none;
-            border-radius: 10px;
-            padding: 0.55em 1.4em;
-            box-shadow: 0 0 14px rgba(0, 245, 212, 0.35);
-            transition: all 0.25s ease;
-        }
-
-        .stButton > button:hover, .stDownloadButton > button:hover {
-            box-shadow: 0 0 26px rgba(123, 47, 247, 0.65);
-            transform: translateY(-2px) scale(1.02);
-            color: #ffffff;
-        }
-
-        /* ---- Inputs ---- */
-        .stTextInput input, .stNumberInput input, .stSelectbox div[data-baseweb="select"] {
-            background-color: rgba(255, 255, 255, 0.04) !important;
-            border: 1px solid rgba(0, 245, 212, 0.25) !important;
-            border-radius: 8px !important;
-            color: #e6e6f0 !important;
-        }
-
-        /* ---- Chat bubbles ---- */
-        div[data-testid="stChatMessage"] {
-            background: rgba(255, 255, 255, 0.03);
-            border-radius: 14px;
-            border: 1px solid rgba(123, 47, 247, 0.2);
-            box-shadow: 0 0 14px rgba(123, 47, 247, 0.08);
-            animation: fadeSlideIn 0.4s ease-out;
-        }
-
-        /* ---- Sidebar ---- */
-        section[data-testid="stSidebar"] {
-            background: linear-gradient(180deg, #0d0d17 0%, #05050a 100%);
-            border-right: 1px solid rgba(0, 245, 212, 0.15);
-        }
-
-        /* ---- Progress / spinner glow ---- */
-        .stSpinner > div {
-            border-top-color: #00f5d4 !important;
-        }
-
-        /* ---- Scrollbar ---- */
-        ::-webkit-scrollbar {
-            width: 8px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #0d0d17;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: linear-gradient(#00f5d4, #7b2ff7);
-            border-radius: 10px;
-        }
-
-        </style>
-    """, unsafe_allow_html=True)
+    matplotlib.rcParams.update({
+        "figure.facecolor": "#121a30", "axes.facecolor": "#121a30", "savefig.facecolor": "#121a30",
+        "text.color": "#e5ecf8", "axes.labelcolor": "#e5ecf8", "axes.titlecolor": "#e5ecf8",
+        "xtick.color": "#9aa8c4", "ytick.color": "#9aa8c4", "axes.edgecolor": "#243152",
+        "legend.facecolor": "#121a30",
+        "axes.prop_cycle": matplotlib.cycler(color=["#22d3ee", "#8b5cf6", "#2dd4bf", "#3b82f6"]),
+    })

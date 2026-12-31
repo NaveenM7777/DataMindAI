@@ -16,6 +16,7 @@ others. Here everything runs on Groq, so a small gateway is enough.
 
 import hashlib
 import json
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -78,6 +79,26 @@ class UsageTracker:
         self.records = []
         self.max_records = max_records
         self._lock = threading.Lock()
+        self.failed = 0
+        self.retries = 0
+        self.errors = []
+
+    def record_failure(self, model, error):
+
+        # never keep anything that looks like an API key
+        message = re.sub(r"gsk_[A-Za-z0-9]+", "gsk_***", str(error))[:200]
+
+        with self._lock:
+
+            self.failed += 1
+            self.errors.append({"Model": model, "Error": type(error).__name__, "Details": message})
+            del self.errors[:-20]
+
+    def record_retry(self):
+
+        with self._lock:
+
+            self.retries += 1
 
     def record(self, **fields):
 
@@ -94,12 +115,15 @@ class UsageTracker:
         with self._lock:
 
             self.records.clear()
+            self.errors.clear()
+            self.failed = self.retries = 0
 
     def summary(self):
 
         with self._lock:
 
             records = list(self.records)
+            failed, retries, errors = self.failed, self.retries, list(self.errors)
 
         live = [r for r in records if not r.cached]
 
@@ -120,6 +144,9 @@ class UsageTracker:
             "calls": len(records),
             "live_calls": len(live),
             "cached_calls": len(records) - len(live),
+            "failed_calls": failed,
+            "retries": retries,
+            "errors": errors,
             "fallback_calls": sum(1 for r in live if r.fallback),
             "prompt_tokens": sum(r.prompt_tokens for r in live),
             "completion_tokens": sum(r.completion_tokens for r in live),
@@ -148,6 +175,23 @@ class UsageCallback(BaseCallbackHandler):
     def on_chat_model_start(self, serialized, messages, *, run_id, **kwargs):
 
         self._started[run_id] = self.clock()
+        self._count_retry(kwargs)
+
+    def _count_retry(self, kwargs):
+
+        tags = kwargs.get("tags") or []
+
+        if any(str(tag).startswith("retry:attempt:") for tag in tags):
+
+            self.tracker.record_retry()
+
+    def on_llm_error(self, error, *, run_id, **kwargs):
+
+        self._started.pop(run_id, None)
+
+        model = (kwargs.get("metadata") or {}).get("ls_model_name") or self.primary_model
+
+        self.tracker.record_failure(model, error)
 
     def on_llm_start(self, serialized, prompts, *, run_id, **kwargs):
 
@@ -315,18 +359,27 @@ class Gateway:
                 except missing as error:
 
                     problems.append(f"{model}: not available ({error})")
+                    self.tracker.record_failure(model, error)
 
                     break
 
                 except transient as error:
 
                     problems.append(f"{model}: {type(error).__name__}")
+                    self.tracker.record_failure(model, error)
 
                     if attempt < self.retries:
 
+                        self.tracker.record_retry()
                         self.sleep(self.backoff * (2 ** attempt))
 
                     continue
+
+                except Exception as error:
+
+                    # e.g. a rejected API key: count it, then let the caller see it
+                    self.tracker.record_failure(model, error)
+                    raise
 
                 latency = self.clock() - started
 

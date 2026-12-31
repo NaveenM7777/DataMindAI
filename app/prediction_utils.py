@@ -141,7 +141,16 @@ def build_input_row(meta, user_values):
             # they stay as one column that becomes 1.0 / 0.0.
             row[col] = 1.0 if value.lower() in ("true", "1", "1.0") else 0.0
 
-    return pd.DataFrame([row], columns=meta["x_columns"])
+    frame = pd.DataFrame([row], columns=meta["x_columns"])
+
+    scaling = meta.get("scaler")
+
+    if scaling:
+
+        columns = scaling["columns"]
+        frame[columns] = scaling["scaler"].transform(frame[columns])
+
+    return frame
 
 
 def validate_values(meta, values):

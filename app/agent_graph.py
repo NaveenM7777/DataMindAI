@@ -300,7 +300,7 @@ def _invoke(graph, payload, thread_id, recursion_limit, callbacks=None):
         return AgentResult(answer="", error=_friendly_error(error))
 
 
-def run_agent(graph, user_message, thread_id, recursion_limit=10, callbacks=None):
+def run_agent(graph, user_message, thread_id, recursion_limit=30, callbacks=None):
     """
     Send one user message to the agent. Never raises: problems come back as
     AgentResult.error. If a tool needs approval, the result has `pending`
@@ -312,7 +312,7 @@ def run_agent(graph, user_message, thread_id, recursion_limit=10, callbacks=None
     )
 
 
-def resume_agent(graph, thread_id, approved, recursion_limit=10, callbacks=None):
+def resume_agent(graph, thread_id, approved, recursion_limit=30, callbacks=None):
     """Continue a paused run after the user approved or rejected the tool."""
 
     return _invoke(
