@@ -1,8 +1,0 @@
-MILESTONE 1 - how to apply
-1. Unzip this folder over your project root (same paths; Replace when asked).
-2. Run cleanup.ps1 (PowerShell) or cleanup.sh (Git Bash) from the project root.
-3. pip install -r requirements-dev.txt
-4. pytest            (expect 28 passed)
-5. streamlit run app.py
-6. Test: upload a CSV -> Machine Learning -> Train Models -> Prediction page.
-7. git add -A ; git commit -m "Milestone 1: shared LLM client, Prediction page, tests, cleanup"
